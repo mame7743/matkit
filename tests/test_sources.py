@@ -137,7 +137,8 @@ def test_empty_robots_means_no_restriction(settings, monkeypatch) -> None:
         settings, "https://en.wikipedia.org/wiki/Copper", "matkit/0.1"
     )
     assert allowed is True
-    assert rule is None
+    # 「制限の宣言なし」も判定結果として残す（未確認と区別する）。
+    assert rule and "no restrictions" in rule
     assert notes
 
 

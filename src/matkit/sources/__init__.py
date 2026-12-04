@@ -13,10 +13,12 @@ from matkit.sources.base import (
 )
 from matkit.sources.file import LocalFileSource
 from matkit.sources.generic_url import GenericUrlSource
+from matkit.sources.nist_trc import NistTrcSource
 from matkit.sources.wikipedia import WikipediaSource
 
 _REGISTRY: dict[str, type[Source]] = {
     WikipediaSource.id: WikipediaSource,
+    NistTrcSource.id: NistTrcSource,
     GenericUrlSource.id: GenericUrlSource,
     LocalFileSource.id: LocalFileSource,
 }

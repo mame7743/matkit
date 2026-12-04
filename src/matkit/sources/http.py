@@ -79,7 +79,7 @@ def check_robots(
         text = fetched
     if not text.strip():
         notes.append(f"robots.txt is empty at {robots_url(url)} (no restrictions declared)")
-        return True, None, notes
+        return True, f"{robots_url(url)}: empty (no restrictions declared)", notes
     parser = RobotFileParser()
     parser.parse(text.splitlines())
     allowed = parser.can_fetch(user_agent or "*", url)

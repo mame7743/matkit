@@ -142,6 +142,23 @@ class UnitBridge:
     def property_table(self) -> dict[str, dict[str, str]]:
         return {str(p["key"]): p for p in self.probe()}
 
+    def convert(self, value: str, from_unit: str, to_unit: str) -> str:
+        """``unit <value> <from> <to>`` で単発変換し、数値部分を返す。
+
+        温度のように物性キーを経由しない換算（例: ``20 °C`` → ``K``）で使う。
+        """
+        result = self._run([value, from_unit, to_unit])
+        if result.returncode != 0:
+            raise ToolError(
+                f"unit could not convert {value} {from_unit} to {to_unit}: "
+                f"{result.stderr.strip() or 'no stderr'}"
+            )
+        text = result.stdout.strip()
+        number, _, _unit = text.partition(" ")
+        if not number:
+            raise ToolError(f"unexpected unit output: {text!r}")
+        return number
+
     def normalize_many(self, requests: list[NormalizeRequest]) -> dict[str, NormalizeOutcome]:
         """まとめて正規化する。入力順・重複 id はそのまま尊重する。"""
         if not requests:

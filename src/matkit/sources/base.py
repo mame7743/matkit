@@ -200,6 +200,8 @@ def resolve_source_id(settings: Settings, *, source_id: str | None, url: str | N
         host = url.split("//", 1)[-1].split("/", 1)[0].lower()
         if host.endswith("wikipedia.org"):
             return "wikipedia"
+        if host.endswith("trc.nist.gov"):
+            return "nist_trc"
         path = Path(url)
         if url.startswith("file://") or "://" not in url or path.exists():
             return "file"

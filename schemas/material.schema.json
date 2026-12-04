@@ -1,5 +1,29 @@
 {
   "$defs": {
+    "Coefficient": {
+      "description": "曲線フィット係数 1 個。原文の十進表記をそのまま持つ。",
+      "properties": {
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "numeric": {
+          "default": true,
+          "title": "Numeric",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "symbol",
+        "value"
+      ],
+      "title": "Coefficient",
+      "type": "object"
+    },
     "Condition": {
       "description": "測定条件・適用条件。",
       "properties": {
@@ -35,6 +59,249 @@
         "name"
       ],
       "title": "Condition",
+      "type": "object"
+    },
+    "Correlation": {
+      "description": "公開された曲線フィット（相関式）。物性値そのものではなく、係数と適用範囲を持つ。\n\n`form` が None の相関は「式を一意に特定できなかった」ことを意味し、評価しない。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "property": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Property"
+        },
+        "name_raw": {
+          "title": "Name Raw",
+          "type": "string"
+        },
+        "variant": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Variant",
+          "type": "object"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "unit_raw": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Raw"
+        },
+        "coefficient_scale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coefficient Scale"
+        },
+        "coefficients": {
+          "items": {
+            "$ref": "#/$defs/Coefficient"
+          },
+          "title": "Coefficients",
+          "type": "array"
+        },
+        "data_range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemperatureRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "equation_range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemperatureRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "curve_fit_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Curve Fit Error"
+        },
+        "equation_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equation Text"
+        },
+        "form": {
+          "anyOf": [
+            {
+              "enum": [
+                "log10_polynomial",
+                "log10_rational_sqrt"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Form"
+        },
+        "form_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Form Reason"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name_raw",
+        "provenance"
+      ],
+      "title": "Correlation",
+      "type": "object"
+    },
+    "Derivation": {
+      "description": "導出値であることの記録。測定値と区別するために必ず付ける。",
+      "properties": {
+        "kind": {
+          "default": "correlation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "correlation_id": {
+          "title": "Correlation Id",
+          "type": "string"
+        },
+        "form": {
+          "title": "Form",
+          "type": "string"
+        },
+        "temperature_k": {
+          "title": "Temperature K",
+          "type": "string"
+        },
+        "curve_fit_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Curve Fit Error"
+        },
+        "coefficient_scale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coefficient Scale"
+        },
+        "rounding": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rounding"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "correlation_id",
+        "form",
+        "temperature_k"
+      ],
+      "title": "Derivation",
       "type": "object"
     },
     "DocumentReport": {
@@ -91,7 +358,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.1.0",
+          "default": "0.2.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -495,6 +762,17 @@
           "title": "Status",
           "type": "string"
         },
+        "derivation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Derivation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "normalized": {
           "anyOf": [
             {
@@ -736,6 +1014,49 @@
       "title": "RawReference",
       "type": "object"
     },
+    "TemperatureRange": {
+      "description": "温度範囲（K）。原文表記も残す。",
+      "properties": {
+        "low": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Low"
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "High"
+        },
+        "raw": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw"
+        }
+      },
+      "title": "TemperatureRange",
+      "type": "object"
+    },
     "ToolInfo": {
       "description": "外部ツール（`unit`）の同一性。バージョンではなく能力の指紋を残す。",
       "properties": {
@@ -802,7 +1123,7 @@
   "description": "Extracted / Normalized / Validated を通して流れる唯一の文書型。",
   "properties": {
     "schema_version": {
-      "default": "0.1.0",
+      "default": "0.2.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -815,6 +1136,13 @@
         "$ref": "#/$defs/PropertyRecord"
       },
       "title": "Properties"
+    },
+    "correlations": {
+      "items": {
+        "$ref": "#/$defs/Correlation"
+      },
+      "title": "Correlations",
+      "type": "array"
     },
     "raws": {
       "items": {

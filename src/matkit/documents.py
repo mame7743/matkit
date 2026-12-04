@@ -50,6 +50,21 @@ def material_from_raw(raw: RawRecord) -> MaterialInfo:
     return MaterialInfo(name=str(name), notes=notes)
 
 
+def merge_material(base: MaterialInfo, extracted: MaterialInfo | None) -> MaterialInfo:
+    """原本が名乗る材料情報を、カタログ由来の材料情報へ足す（名前はカタログ優先）。"""
+    if extracted is None:
+        return base
+    if extracted.name and extracted.name != base.name and extracted.name not in base.aliases:
+        base.aliases.append(extracted.name)
+    for field_name in ("uns", "grade", "standard", "form", "state"):
+        if getattr(base, field_name) is None and getattr(extracted, field_name):
+            setattr(base, field_name, getattr(extracted, field_name))
+    for note in extracted.notes:
+        if note not in base.notes:
+            base.notes.append(note)
+    return base
+
+
 def raw_reference(raw: RawRecord) -> RawReference:
     return RawReference(
         raw_id=raw.raw_id,
@@ -69,8 +84,9 @@ def document_from_extraction(
 ) -> MaterialDocument:
     now = utc_now()
     return MaterialDocument(
-        material=material,
+        material=merge_material(material, outcome.material),
         properties=outcome.properties,
+        correlations=outcome.correlations,
         raws=[raw_reference(raw)],
         created_at=now,
         updated_at=now,
@@ -87,6 +103,9 @@ def merge_documents(base: MaterialDocument, incoming: MaterialDocument) -> Mater
         merged[record.id] = record
         if record.id not in order:
             order.append(record.id)
+    correlations = {c.id: c for c in base.correlations}
+    for correlation in incoming.correlations:
+        correlations[correlation.id] = correlation
     raws = {r.raw_id: r for r in base.raws}
     for reference in incoming.raws:
         raws[reference.raw_id] = reference
@@ -95,6 +114,7 @@ def merge_documents(base: MaterialDocument, incoming: MaterialDocument) -> Mater
         if note not in notes:
             notes.append(note)
     base.properties = [merged[ident] for ident in order]
+    base.correlations = list(correlations.values())
     base.raws = list(raws.values())
     base.notes = notes
     base.updated_at = utc_now()

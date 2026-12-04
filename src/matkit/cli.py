@@ -24,6 +24,7 @@ from matkit.config import (
     resolve_material,
     source_definitions,
 )
+from matkit.correlate import evaluate_document
 from matkit.documents import (
     canonical_citation,
     document_from_extraction,
@@ -41,7 +42,14 @@ from matkit.errors import (
     UsageError,
 )
 from matkit.extract import extract
-from matkit.models import MaterialDocument, MaterialInfo, RawRecord, RawRequest
+from matkit.models import (
+    License,
+    MaterialDocument,
+    MaterialInfo,
+    RawRecord,
+    RawRequest,
+    utc_now,
+)
 from matkit.normalize import normalize_document
 from matkit.render import render_document, render_raw, render_search
 from matkit.sources import FetchOptions, SearchHit, all_sources, get_source, resolve_source_id
@@ -435,7 +443,10 @@ def extract_command(
         typer.echo(render_document(document, show_provenance=False))
         if written is not None:
             typer.echo(f"\nwrote {written}")
-        typer.echo("next       : matkit normalize <document> --in-place")
+        if document.correlations and not document.properties:
+            typer.echo("next       : matkit evaluate <document> --temperature 300 --in-place")
+        else:
+            typer.echo("next       : matkit normalize <document> --in-place")
         raise typer.Exit(EXIT_OK)
     except MatkitError as exc:
         _die("extract", exc, json_out)
@@ -467,7 +478,10 @@ def _resolve_extract_target(
             f"{target} is neither a stored raw nor an existing file",
             hint="`matkit fetch` で取得するか、HTML/CSV ファイルのパスを指定する",
         )
-    adapter = get_source(source or "file", settings)
+    # 手元のファイルは必ず file 収集元で読む（ネットワークに出ない）。
+    # --source を指定した場合は「利用者がその収集元の資料だと宣言した」ものとして扱い、
+    # 宣言済みのライセンスと表示名を来歴に使う。
+    adapter = get_source("file", settings)
     fetched = adapter.fetch(
         FetchOptions(
             material=material,
@@ -478,6 +492,21 @@ def _resolve_extract_target(
             label=label,
         )
     )
+    if source and source != "file":
+        definition = source_definitions().get(source)
+        if definition is None:
+            raise UsageError(
+                f"unknown source: {source}",
+                hint=f"利用可能な収集元: {', '.join(sorted(source_definitions()))}",
+            )
+        fetched.source_id = source
+        fetched.source_label = label or str(definition.get("name", source))
+        if not license_id:
+            fetched.license = License.model_validate(definition.get("license", {}))
+        fetched.notes.append(
+            f"content was read from a local file; the source identity {source!r} "
+            "was declared on the command line"
+        )
     record = _raw_from_document(fetched, sha256=sha256_bytes(fetched.data))
     record, _ = store.save_raw(fetched.data, record, ext=ext_for_path(path))
     return record, fetched.data
@@ -509,6 +538,51 @@ def normalize_command(
         raise typer.Exit(EXIT_OK)
     except MatkitError as exc:
         _die("normalize", exc, json_out)
+
+
+@app.command("evaluate")
+def evaluate_command(
+    target: str = typer.Argument(..., help="相関式を含む材料文書のパス（- で標準入力）"),
+    temperature: list[str] = typer.Option(
+        ..., "--temperature", "-t", help="評価温度（300 / 300K / 20°C。複数回指定可）"
+    ),
+    property: list[str] | None = typer.Option(
+        None, "--property", help="物性キーで絞り込む（thermal_conductivity など）"
+    ),
+    out: str | None = typer.Option(None, "--out"),
+    in_place: bool = typer.Option(False, "--in-place"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """相関式（曲線フィット）から指定温度の物性値を計算する（導出値）。"""
+    try:
+        settings = _settings(store)
+        document = _load_document_target(target)
+        bridge = UnitBridge.discover(settings.unit_binary, timeout_s=settings.timeout_s)
+        records, messages = evaluate_document(
+            document,
+            bridge,
+            temperatures=list(temperature),
+            properties=list(property) if property else None,
+        )
+        existing = {record.id for record in document.properties}
+        document.properties.extend(record for record in records if record.id not in existing)
+        for message in messages:
+            note = f"evaluation skipped: {message}"
+            if note not in document.notes:
+                document.notes.append(note)
+        document.updated_at = utc_now()
+        _emit_document(
+            "evaluate",
+            document,
+            target=target,
+            out=out,
+            in_place=in_place,
+            json_out=json_out,
+        )
+        raise typer.Exit(EXIT_OK)
+    except MatkitError as exc:
+        _die("evaluate", exc, json_out)
 
 
 @app.command("check")

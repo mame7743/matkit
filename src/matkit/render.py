@@ -91,10 +91,43 @@ def render_document(document: MaterialDocument, *, show_provenance: bool = False
     lines.append(f"Properties ({len(document.properties)})")
     for record in document.properties:
         lines.extend(_render_property(record, show_provenance=show_provenance))
+    if document.correlations:
+        lines.append("")
+        lines.extend(_render_correlations(document))
     if document.report is not None:
         lines.append("")
         lines.extend(render_report(document))
     return "\n".join(lines)
+
+
+def _render_correlations(document: MaterialDocument) -> list[str]:
+    lines = [f"Correlations ({len(document.correlations)})  曲線フィット係数（物性値ではない）"]
+    for correlation in document.correlations:
+        variant = ", ".join(f"{k}={v}" for k, v in correlation.variant.items())
+        heading = f"  {correlation.property or '(unmapped)'} [{correlation.name_raw}]"
+        if variant:
+            heading += f" ({variant})"
+        lines.append(heading)
+        lines.append(
+            f"    unit      : {correlation.unit or '?'} "
+            f"({correlation.unit_raw or '-'})"
+            + (f" x scale {correlation.coefficient_scale}" if correlation.coefficient_scale else "")
+        )
+        coefficients = ", ".join(
+            f"{coefficient.symbol}={coefficient.value}" for coefficient in correlation.coefficients
+        )
+        lines.append(f"    coeffs    : {coefficients}")
+        if correlation.data_range and correlation.data_range.raw:
+            lines.append(f"    range     : {correlation.data_range.raw}")
+        if correlation.curve_fit_error:
+            lines.append(f"    fit error : {correlation.curve_fit_error} %")
+        if correlation.form:
+            lines.append(f"    form      : {correlation.form}")
+        else:
+            lines.append(f"    form      : - ({correlation.form_reason or 'unknown'})")
+        for note in correlation.notes:
+            lines.append(f"    note      : {note}")
+    return lines
 
 
 def _render_property(record: PropertyRecord, *, show_provenance: bool) -> list[str]:

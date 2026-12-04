@@ -7,32 +7,16 @@ LLM 抽出アダプターは `Extractor` と同じ形で追加できる（docs/0
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Protocol
+from dataclasses import dataclass
 
 from matkit.errors import ExtractionError
 from matkit.extract.csv import extract_csv
 from matkit.extract.html import extract_infobox, extract_tables, parse_html
+from matkit.extract.nist import NistCorrelationExtractor
+from matkit.extract.outcome import ExtractionOutcome, Extractor
 from matkit.extract.records import Context
-from matkit.models import MaterialInfo, PropertyRecord, RawRecord
+from matkit.models import MaterialInfo, RawRecord
 from matkit.store import ext_for_path
-
-
-@dataclass
-class ExtractionOutcome:
-    extractor: str
-    properties: list[PropertyRecord]
-    notes: list[str] = field(default_factory=list)
-
-
-class Extractor(Protocol):
-    """抽出アダプターの形（LLM 抽出もこの形で追加する）。"""
-
-    id: str
-
-    def supports(self, raw: RawRecord) -> bool: ...
-
-    def extract(self, raw: RawRecord, data: bytes, material: MaterialInfo) -> ExtractionOutcome: ...
 
 
 @dataclass
@@ -81,7 +65,12 @@ class CsvExtractor:
         )
 
 
-EXTRACTORS: list[Extractor] = [HtmlExtractor(), CsvExtractor()]
+EXTRACTORS: list[Extractor] = [
+    # 曲線フィット表は物性値ではないので、HTML 抽出より先に判定する。
+    NistCorrelationExtractor(),
+    HtmlExtractor(),
+    CsvExtractor(),
+]
 
 
 def _suffix(raw: RawRecord) -> str:
@@ -114,6 +103,7 @@ __all__ = [
     "ExtractionOutcome",
     "Extractor",
     "HtmlExtractor",
+    "NistCorrelationExtractor",
     "extract",
     "extractor_for",
 ]

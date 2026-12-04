@@ -16,13 +16,90 @@ from tests.helpers import record_factory
 FIXTURE_RAW = Path(__file__).parent / "fixtures" / "raw"
 WIKIPEDIA_COPPER_GZ = FIXTURE_RAW / "wikipedia_copper_2026-12-05.html.gz"
 WIKIPEDIA_COPPER_SHA = "b26395e10c545cf4d0f924dc0d65decda93a24f8f3d6cc7ff33cdc4a91760205"
+NIST_COPPER_GZ = FIXTURE_RAW / "nist_ohfc_copper_2026-12-05.html.gz"
+NIST_COPPER_SHA = "3b7362f6a176e9aab0cc01de4454cb2df14de58eb0225cf039b1309128dc9630"
+NIST_COPPER_URL = "https://trc.nist.gov/cryogenics/materials/OFHC%20Copper/OFHC_Copper_rev1.htm"
+NIST_SS304_GZ = FIXTURE_RAW / "nist_304_stainless_2026-12-05.html.gz"
+NIST_SS304_SHA = "7e9a62b3c88484feb99c180ba8f328b5262143aaa8f691b4dfe0f916f6792fca"
+NIST_SS304_URL = "https://trc.nist.gov/cryogenics/materials/304Stainless/304Stainless_rev.htm"
+
+
+def load_fixture(path, expected_sha: str) -> bytes:
+    """保存済み原本を展開して返す（ハッシュが変わっていたら失敗させる）。"""
+    data = gzip.decompress(path.read_bytes())
+    assert sha256_bytes(data) == expected_sha, f"fixture raw bytes changed: {path.name}"
+    return data
 
 
 def load_wikipedia_copper() -> bytes:
-    """保存済み原本を展開して返す（ハッシュが変わっていたら失敗させる）。"""
-    data = gzip.decompress(WIKIPEDIA_COPPER_GZ.read_bytes())
-    assert sha256_bytes(data) == WIKIPEDIA_COPPER_SHA, "fixture raw bytes changed"
-    return data
+    return load_fixture(WIKIPEDIA_COPPER_GZ, WIKIPEDIA_COPPER_SHA)
+
+
+def load_nist_copper() -> bytes:
+    return load_fixture(NIST_COPPER_GZ, NIST_COPPER_SHA)
+
+
+def load_nist_ss304() -> bytes:
+    return load_fixture(NIST_SS304_GZ, NIST_SS304_SHA)
+
+
+def store_raw(store, data: bytes, **overrides) -> RawRecord:
+    """任意の原本をストアへ入れる（fetch を通さない）。"""
+    fields = {
+        "source_id": "file",
+        "source_label": "Local file",
+        "retrieved_at": utc_now(),
+        "license": License(id="unknown"),
+    }
+    fields.update(overrides)
+    record = RawRecord(
+        raw_id="",
+        sha256=sha256_bytes(data),
+        path="",
+        byte_size=len(data),
+        content_type=fields.pop("content_type", "text/html"),
+        **fields,
+    )
+    saved, _ = store.save_raw(data, record, ext=".html")
+    return saved
+
+
+@pytest.fixture()
+def nist_copper_raw(store) -> RawRecord:
+    return store_raw(
+        store,
+        load_nist_copper(),
+        source_id="nist_trc",
+        source_label="NIST Cryogenic Technologies (TRC)",
+        record="OFHC Copper (UNS C10100/C10200)",
+        url=NIST_COPPER_URL,
+        material_key="copper",
+        material_hint="Copper",
+        license=License(
+            id="public-domain-us-government",
+            attribution="NIST Cryogenic Technologies (TRC)",
+            redistribution="allowed",
+        ),
+    )
+
+
+@pytest.fixture()
+def nist_ss304_raw(store) -> RawRecord:
+    return store_raw(
+        store,
+        load_nist_ss304(),
+        source_id="nist_trc",
+        source_label="NIST Cryogenic Technologies (TRC)",
+        record="304 Stainless (UNS S30400)",
+        url=NIST_SS304_URL,
+        material_key="stainless-304",
+        material_hint="304 Stainless Steel",
+        license=License(
+            id="public-domain-us-government",
+            attribution="NIST Cryogenic Technologies (TRC)",
+            redistribution="allowed",
+        ),
+    )
 
 
 @pytest.fixture()
@@ -101,10 +178,20 @@ def copy_fixture(tmp_path: Path, name: str) -> Path:
 
 __all__ = [
     "FIXTURE_RAW",
+    "NIST_COPPER_GZ",
+    "NIST_COPPER_SHA",
+    "NIST_COPPER_URL",
+    "NIST_SS304_GZ",
+    "NIST_SS304_SHA",
+    "NIST_SS304_URL",
     "WIKIPEDIA_COPPER_GZ",
     "WIKIPEDIA_COPPER_SHA",
     "copy_fixture",
+    "load_fixture",
+    "load_nist_copper",
+    "load_nist_ss304",
     "load_wikipedia_copper",
+    "store_raw",
 ]
 
 

@@ -61,8 +61,10 @@ def test_search_finds_the_catalogued_copper_record() -> None:
     assert result.exit_code == EXIT_OK
     payload = json.loads(result.stdout)
     hits = payload["data"]["hits"]
-    assert hits and hits[0]["url"] == "https://en.wikipedia.org/wiki/Copper"
-    assert hits[0]["verified"] is True
+    urls = {hit["url"] for hit in hits}
+    assert "https://en.wikipedia.org/wiki/Copper" in urls
+    assert any("trc.nist.gov" in url for url in urls)
+    assert all(hit["verified"] is True for hit in hits)
 
 
 def test_search_does_not_invent_urls() -> None:
@@ -276,3 +278,117 @@ def test_stored_wikipedia_fixture_can_be_extracted_without_network(tmp_path: Pat
     document = json.loads(result.stdout)["data"]["document"]
     assert document["material"]["name"] == "Copper"
     assert any(p["property"] == "density" for p in document["properties"])
+
+
+def _import_nist_copper(tmp_path: Path) -> Path:
+    """保存済み NIST 原本をストアへ入れ、抽出済み文書を書き出す。"""
+    from matkit.models import License
+    from matkit.store import Store
+    from tests.conftest import load_nist_copper, store_raw
+
+    store = Store(tmp_path / "store")
+    record = store_raw(
+        store,
+        load_nist_copper(),
+        source_id="nist_trc",
+        source_label="NIST Cryogenic Technologies (TRC)",
+        record="OFHC Copper (UNS C10100/C10200)",
+        url="https://trc.nist.gov/cryogenics/materials/OFHC%20Copper/OFHC_Copper_rev1.htm",
+        material_key="copper",
+        material_hint="Copper",
+        license=License(id="public-domain-us-government", attribution="NIST"),
+    )
+    result = run(
+        "extract",
+        record.raw_id,
+        "--out",
+        str(tmp_path / "nist.json"),
+        "--json",
+        store=tmp_path / "store",
+    )
+    assert result.exit_code == EXIT_OK, result.stdout
+    return tmp_path / "nist.json"
+
+
+def test_extract_reports_correlations_not_values(tmp_path: Path) -> None:
+    document_path = _import_nist_copper(tmp_path)
+    payload = json.loads(document_path.read_text())
+    assert payload["properties"] == []
+    assert len(payload["correlations"]) == 7
+    assert {correlation["property"] for correlation in payload["correlations"]} == {
+        "thermal_conductivity",
+        "specific_heat",
+        "thermal_expansion",
+    }
+
+
+def test_evaluate_requires_a_temperature(tmp_path: Path) -> None:
+    document_path = _import_nist_copper(tmp_path)
+    result = run("evaluate", str(document_path), "--json", store=tmp_path / "store")
+    assert result.exit_code == EXIT_USAGE
+
+
+def test_evaluate_then_normalize_then_check(tmp_path: Path) -> None:
+    document_path = _import_nist_copper(tmp_path)
+    store = tmp_path / "store"
+    result = run(
+        "evaluate",
+        str(document_path),
+        "--temperature",
+        "300",
+        "--in-place",
+        "--json",
+        store=store,
+    )
+    assert result.exit_code in {EXIT_OK, EXIT_TOOL}, result.stdout
+    if result.exit_code != EXIT_OK:
+        return
+    document = json.loads(result.stdout)["data"]["document"]
+    assert len(document["properties"]) == 7
+    derived = document["properties"][0]
+    assert derived["derivation"]["kind"] == "correlation"
+    assert derived["derivation"]["temperature_k"] == "300"
+
+    result = run("normalize", str(document_path), "--in-place", "--json", store=store)
+    assert result.exit_code == EXIT_OK
+    normalized = json.loads(result.stdout)["data"]["document"]["properties"][0]
+    assert normalized["normalized"]["unit"] == "W/(m*K)"
+
+    result = run("check", str(document_path), "--json", store=store)
+    assert result.exit_code == EXIT_OK, result.stdout
+    report = json.loads(result.stdout)["data"]["document"]["report"]
+    assert report["errors"] == 0
+    assert report["warnings"] == 0
+
+
+def test_check_on_correlations_only_document_reports_info(tmp_path: Path) -> None:
+    document_path = _import_nist_copper(tmp_path)
+    result = run("check", str(document_path), "--json", store=tmp_path / "store")
+    assert result.exit_code == EXIT_OK, result.stdout
+    report = json.loads(result.stdout)["data"]["document"]["report"]
+    assert report["errors"] == 0
+    codes = {issue["code"] for issue in report["issues"]}
+    assert "correlations_only" in codes
+
+
+def test_evaluate_out_of_range_is_a_warning(tmp_path: Path) -> None:
+    document_path = _import_nist_copper(tmp_path)
+    store = tmp_path / "store"
+    result = run("evaluate", str(document_path), "-t", "500", "--in-place", "--json", store=store)
+    assert result.exit_code in {EXIT_OK, EXIT_TOOL}, result.stdout
+    if result.exit_code != EXIT_OK:
+        return
+    result = run("inspect", str(document_path), "--json", store=store)
+    report = json.loads(result.stdout)["data"]["document"]["report"]
+    assert report is None  # check はまだ
+    result = run("check", str(document_path), "--json", store=store)
+    report = json.loads(result.stdout)["data"]["document"]["report"]
+    assert "derivation_outside_range" in {issue["code"] for issue in report["issues"]}
+
+
+def test_nist_source_is_listed_with_its_license() -> None:
+    result = run("sources", "--json")
+    sources = {source["id"]: source for source in json.loads(result.stdout)["data"]["sources"]}
+    assert "nist_trc" in sources
+    assert sources["nist_trc"]["license"]["id"] == "public-domain-us-government"
+    assert sources["nist_trc"]["requires_network"] is True

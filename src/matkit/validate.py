@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 
 from matkit.config import load_plausibility
 from matkit.models import (
+    Correlation,
     DocumentReport,
     MaterialDocument,
     PropertyIssue,
@@ -19,7 +20,7 @@ from matkit.models import (
     utc_now,
 )
 
-SUPPORTED_SCHEMA_VERSIONS = {"0.1.0"}
+SUPPORTED_SCHEMA_VERSIONS = {"0.1.0", "0.2.0"}
 
 _PLAUSIBILITY_UNKNOWN = object()
 
@@ -57,19 +58,35 @@ def check_document(
                 field="material.name",
             )
         )
-    if not document.properties:
+    if not document.properties and not document.correlations:
         document_level.append(
             PropertyIssue(
                 severity="error",
                 code="missing_property_records",
-                message="the document has no property records",
+                message="the document has no property records and no correlations",
                 hint="`matkit extract` の結果を確認する",
             )
         )
 
+    if document.correlations and not document.properties:
+        document_level.append(
+            PropertyIssue(
+                severity="info",
+                code="correlations_only",
+                message=(
+                    f"the document holds {len(document.correlations)} correlations and no "
+                    "property values yet"
+                ),
+                hint="`matkit evaluate <document> --temperature 300` で値を計算する",
+            )
+        )
+
+    correlations = {correlation.id: correlation for correlation in document.correlations}
     all_issues: list[PropertyIssue] = list(document_level)
+    for correlation in document.correlations:
+        all_issues.extend(check_correlation(correlation, property_table))
     for record in document.properties:
-        issues = check_property(record, property_table, bounds, temperature_dependent)
+        issues = check_property(record, property_table, bounds, temperature_dependent, correlations)
         record.validation = ValidationResult(checked_at=utc_now(), issues=issues)
         record.status = "validated"
         all_issues.extend(issues)
@@ -96,6 +113,7 @@ def check_property(
     property_table: dict[str, dict[str, str]],
     bounds: dict[str, dict[str, float]],
     temperature_dependent: set[str],
+    correlations: dict[str, Correlation] | None = None,
 ) -> list[PropertyIssue]:
     issues: list[PropertyIssue] = []
     provenance = record.provenance
@@ -138,6 +156,9 @@ def check_property(
                 hint="利用条件を確認し、必要なら `matkit fetch --license <id>` で記録する",
             )
         )
+
+    # 導出値（相関式から計算した値）は、正規化前でも範囲を検証する。
+    issues.extend(_derivation_issues(record, correlations or {}))
 
     if not record.property:
         issues.append(
@@ -267,6 +288,150 @@ def check_property(
     return issues
 
 
+def check_correlation(
+    correlation: Correlation,
+    property_table: dict[str, dict[str, str]],
+) -> list[PropertyIssue]:
+    """相関式（曲線フィット）の検証。係数は保存されているが値ではない。"""
+    issues: list[PropertyIssue] = []
+    provenance = correlation.provenance
+    if not provenance.raw_id or not provenance.raw_sha256 or not provenance.extractor:
+        issues.append(
+            PropertyIssue(
+                severity="error",
+                code="provenance_missing",
+                message="the correlation has no provenance (raw, hash or extractor)",
+            )
+        )
+    if not correlation.property:
+        issues.append(
+            PropertyIssue(
+                severity="warning",
+                code="unmapped_property",
+                message=(
+                    f"correlation {correlation.name_raw!r} has no canonical property key; "
+                    "it is stored but cannot be evaluated or normalized"
+                ),
+                field="property",
+            )
+        )
+    elif correlation.property not in property_table:
+        issues.append(
+            PropertyIssue(
+                severity="error",
+                code="unknown_property_key",
+                message=f"correlation property {correlation.property!r} is not in the unit table",
+                field="property",
+            )
+        )
+    if not correlation.unit:
+        issues.append(
+            PropertyIssue(
+                severity="error",
+                code="correlation_unit_missing",
+                message=(
+                    f"the unit of {correlation.name_raw!r} could not be parsed "
+                    f"({correlation.unit_raw!r})"
+                ),
+                field="unit",
+                hint="単位が読めないと次元を保証できないため、この相関式から値を作らない",
+            )
+        )
+    numeric = [c for c in correlation.coefficients if c.numeric]
+    if not numeric:
+        issues.append(
+            PropertyIssue(
+                severity="error",
+                code="correlation_coefficients_missing",
+                message=f"no numeric coefficients were found for {correlation.name_raw!r}",
+                field="coefficients",
+            )
+        )
+    if correlation.form is None:
+        issues.append(
+            PropertyIssue(
+                severity="warning",
+                code="correlation_not_evaluable",
+                message=(
+                    f"{correlation.name_raw!r} cannot be evaluated: "
+                    f"{correlation.form_reason or 'unknown equation form'}"
+                ),
+                hint="係数は保存されている。式を確認するか、評価できる別の出典を使う",
+            )
+        )
+    if correlation.data_range is None or not correlation.data_range.raw:
+        issues.append(
+            PropertyIssue(
+                severity="warning",
+                code="correlation_range_missing",
+                message=(
+                    f"{correlation.name_raw!r} has no validity range; "
+                    "values may be used out of range"
+                ),
+                field="data_range",
+            )
+        )
+    return issues
+
+
+def _derivation_issues(
+    record: PropertyRecord, correlations: dict[str, Correlation]
+) -> list[PropertyIssue]:
+    """導出値（相関式から計算した値）の検証。"""
+    derivation = record.derivation
+    if derivation is None:
+        return []
+    issues: list[PropertyIssue] = []
+    correlation = correlations.get(derivation.correlation_id)
+    if correlation is None:
+        issues.append(
+            PropertyIssue(
+                severity="error",
+                code="derivation_unknown_correlation",
+                message=(
+                    f"the value was derived from {derivation.correlation_id!r}, "
+                    "which is not in this document"
+                ),
+                field="derivation.correlation_id",
+            )
+        )
+        return issues
+    temperature = _decimal(derivation.temperature_k)
+    data_range = correlation.data_range
+    equation_range = correlation.equation_range or data_range
+    for name, limit in (("data_range", data_range), ("equation_range", equation_range)):
+        if limit is None or temperature is None:
+            continue
+        low = _decimal(limit.low)
+        high = _decimal(limit.high)
+        if low is None or high is None:
+            continue
+        if temperature < low or temperature > high:
+            issues.append(
+                PropertyIssue(
+                    severity="warning",
+                    code="derivation_outside_range",
+                    message=(
+                        f"{derivation.temperature_k} K is outside the {name} "
+                        f"[{limit.low}, {limit.high}] of the source correlation"
+                    ),
+                    hint="範囲外の値は外挿であり、資料の保証範囲外",
+                    field="derivation.temperature_k",
+                )
+            )
+            break
+    return issues
+
+
+def _decimal(text: str | None) -> Decimal | None:
+    if text is None:
+        return None
+    try:
+        return Decimal(str(text))
+    except InvalidOperation:
+        return None
+
+
 def _numbers(values: list[str], issues: list[PropertyIssue]) -> list[Decimal]:
     numbers: list[Decimal] = []
     for text in values:
@@ -296,6 +461,13 @@ def _numbers(values: list[str], issues: list[PropertyIssue]) -> list[Decimal]:
     return numbers
 
 
+def _condition_fingerprint(record: PropertyRecord) -> tuple[str, ...]:
+    """条件と適用範囲（グレード・RRR など）をまとめた比較用の指紋。"""
+    conditions = [condition.text or "" for condition in record.conditions]
+    applicability = [f"{key}={value}" for key, value in sorted(record.applicability.items())]
+    return tuple(conditions + applicability)
+
+
 def _has_temperature(record: PropertyRecord) -> bool:
     return any(condition.name == "temperature" for condition in record.conditions)
 
@@ -314,7 +486,7 @@ def _cross_record_issues(document: MaterialDocument) -> list[PropertyIssue]:
             if normalized is None:
                 continue
             fingerprint = (
-                tuple(condition.text or "" for condition in record.conditions),
+                _condition_fingerprint(record),
                 normalized.qualifier,
                 ",".join(normalized.values),
             )
@@ -334,9 +506,7 @@ def _cross_record_issues(document: MaterialDocument) -> list[PropertyIssue]:
             for record in records
             if record.normalized is not None
         }
-        conditions = {
-            tuple(condition.text or "" for condition in record.conditions) for record in records
-        }
+        conditions = {_condition_fingerprint(record) for record in records}
         if len(values) > 1 and len(conditions) == 1:
             issues.append(
                 PropertyIssue(

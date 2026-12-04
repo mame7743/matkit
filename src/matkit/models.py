@@ -12,13 +12,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"
 
 #: 測定値の質。`unit normalize` の qualifier と同じ語彙を使う。
 Qualifier = Literal["exact", "gt", "gte", "lt", "lte", "approx", "range"]
 Severity = Literal["error", "warning", "info"]
 Status = Literal["extracted", "normalized", "validated"]
 Redistribution = Literal["allowed", "allowed-with-attribution", "restricted", "unknown"]
+CurveForm = Literal["log10_polynomial", "log10_rational_sqrt"]
 LocatorKind = Literal[
     "html-infobox-row",
     "html-table-cell",
@@ -122,6 +123,48 @@ class Condition(Open):
     text: str | None = None
 
 
+class Coefficient(Open):
+    """曲線フィット係数 1 個。原文の十進表記をそのまま持つ。"""
+
+    symbol: str
+    value: str
+    #: `---` や `.` のような「値なし」プレースホルダは False
+    numeric: bool = True
+
+
+class TemperatureRange(Open):
+    """温度範囲（K）。原文表記も残す。"""
+
+    low: str | None = None
+    high: str | None = None
+    raw: str | None = None
+
+
+class Correlation(Open):
+    """公開された曲線フィット（相関式）。物性値そのものではなく、係数と適用範囲を持つ。
+
+    `form` が None の相関は「式を一意に特定できなかった」ことを意味し、評価しない。
+    """
+
+    id: str
+    property: str | None = None
+    name_raw: str
+    variant: dict[str, str] = Field(default_factory=dict)
+    unit: str | None = None
+    unit_raw: str | None = None
+    #: 式の評価値に掛ける係数（例: `10^-6 /K` なら `1e-6`）
+    coefficient_scale: str | None = None
+    coefficients: list[Coefficient] = Field(default_factory=list)
+    data_range: TemperatureRange | None = None
+    equation_range: TemperatureRange | None = None
+    curve_fit_error: str | None = None
+    equation_text: str | None = None
+    form: CurveForm | None = None
+    form_reason: str | None = None
+    provenance: Provenance
+    notes: list[str] = Field(default_factory=list)
+
+
 class ToolInfo(Open):
     """外部ツール（`unit`）の同一性。バージョンではなく能力の指紋を残す。"""
 
@@ -186,6 +229,19 @@ class ValidationResult(Open):
         return [i for i in self.issues if i.severity == "warning"]
 
 
+class Derivation(Open):
+    """導出値であることの記録。測定値と区別するために必ず付ける。"""
+
+    kind: str = "correlation"
+    correlation_id: str
+    form: str
+    temperature_k: str
+    curve_fit_error: str | None = None
+    coefficient_scale: str | None = None
+    rounding: str | None = None
+    note: str | None = None
+
+
 class PropertyRecord(Open):
     """1 つの物性値。抽出直後は status=extracted、正規化後に normalized が入る。"""
 
@@ -197,6 +253,8 @@ class PropertyRecord(Open):
     conditions: list[Condition] = Field(default_factory=list)
     applicability: dict[str, str] = Field(default_factory=dict)
     status: Status = "extracted"
+    #: 相関式から計算した値のときだけ入る（測定値と区別する）
+    derivation: Derivation | None = None
     normalized: NormalizedValue | None = None
     normalization_error: NormalizationError | None = None
     validation: ValidationResult | None = None
@@ -255,6 +313,7 @@ class MaterialDocument(Open):
     schema_version: str = SCHEMA_VERSION
     material: MaterialInfo
     properties: list[PropertyRecord] = Field(default_factory=list)
+    correlations: list[Correlation] = Field(default_factory=list)
     raws: list[RawReference] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)

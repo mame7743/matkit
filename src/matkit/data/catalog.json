@@ -5,10 +5,18 @@
     {
       "key": "copper",
       "name": "Copper",
-      "aliases": ["copper", "cu", "純銅", "銅"],
+      "aliases": [
+        "copper",
+        "cu",
+        "純銅",
+        "銅"
+      ],
       "symbol": "Cu",
       "class": "metal",
-      "grades": [],
+      "grades": [
+        "C10100",
+        "C10200"
+      ],
       "notes": [
         "元素としての銅。圧延材・合金グレード（C10100 など）は MVP では扱わない。"
       ],
@@ -19,6 +27,72 @@
           "record": "Copper",
           "kind": "html-article",
           "note": "記事冒頭の infobox（Density / Melting point / Thermal expansion / Thermal conductivity / Poisson ratio）",
+          "verified": true
+        },
+        {
+          "source": "nist_trc",
+          "url": "https://trc.nist.gov/cryogenics/materials/OFHC%20Copper/OFHC_Copper_rev1.htm",
+          "record": "OFHC Copper (UNS C10100/C10200)",
+          "kind": "html-correlation",
+          "note": "熱伝導率（RRR=50/100/150/300/500）・比熱・線膨張率の曲線フィット係数（4–300 K）",
+          "verified": true
+        }
+      ],
+      "uns": "C10100/C10200"
+    },
+    {
+      "key": "stainless-304",
+      "name": "304 Stainless Steel",
+      "aliases": [
+        "304 stainless",
+        "SUS304",
+        "S30400",
+        "304"
+      ],
+      "symbol": null,
+      "class": "metal",
+      "uns": "S30400",
+      "grades": [
+        "304"
+      ],
+      "notes": [
+        "オーステナイト系ステンレス鋼。NIST の曲線フィット（低温）を収録。"
+      ],
+      "links": [
+        {
+          "source": "nist_trc",
+          "url": "https://trc.nist.gov/cryogenics/materials/304Stainless/304Stainless_rev.htm",
+          "record": "304 Stainless (UNS S30400)",
+          "kind": "html-correlation",
+          "note": "熱伝導率・比熱は log10 多項式、ヤング率・線膨張は区分多項式（matkit は未評価）",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "key": "aluminum-6061-t6",
+      "name": "Aluminum 6061-T6",
+      "aliases": [
+        "6061-T6",
+        "A96061",
+        "6061"
+      ],
+      "symbol": "Al",
+      "class": "metal",
+      "uns": "A96061",
+      "grades": [
+        "6061-T6"
+      ],
+      "notes": [
+        "Al-Mg-Si 系の汎用アルミ合金。NIST の曲線フィット（低温）を収録。"
+      ],
+      "links": [
+        {
+          "source": "nist_trc",
+          "url": "https://trc.nist.gov/cryogenics/materials/6061%20Aluminum/6061_T6Aluminum_rev.htm",
+          "record": "6061-T6 Aluminum (UNS A96061)",
+          "kind": "html-correlation",
+          "note": "熱伝導率・比熱の曲線フィット係数（4–300 K）",
           "verified": true
         }
       ]

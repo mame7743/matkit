@@ -27,6 +27,30 @@
       "coverage": "元素・合金記事の infobox（密度・融点・線膨張率・熱伝導率・ポアソン比など）"
     },
     {
+      "id": "nist_trc",
+      "name": "NIST Cryogenic Technologies (TRC)",
+      "kind": "html",
+      "homepage": "https://trc.nist.gov/cryogenics/materials/materialproperties.htm",
+      "requires_network": true,
+      "license": {
+        "id": "public-domain-us-government",
+        "url": "https://www.nist.gov/copyrights-and-disclaimers",
+        "attribution": "NIST Cryogenic Technologies (TRC)",
+        "redistribution": "allowed",
+        "notes": "米国政府の著作物。NIST の帰属表示と出典 URL を保持する。データの正確性は NIST が保証しない（原文の免責事項を参照）。"
+      },
+      "terms_url": "https://www.nist.gov/copyrights-and-disclaimers",
+      "access": {
+        "min_interval_s": 2.0,
+        "user_agent": "matkit/{version} (+https://github.com/mame7743/matkit; material-property research)",
+        "notes": [
+          "robots.txt は 404（制限の宣言なし）。それでも 1 ホスト 2 秒以上の間隔をあける。",
+          "ページは曲線フィット係数（4–300 K など）を与えるもので、物性値そのものではない。評価は matkit evaluate で行う。"
+        ]
+      },
+      "coverage": "低温〜常温の固体物性（熱伝導率・比熱・線膨張・ヤング率）の曲線フィット係数"
+    },
+    {
       "id": "url",
       "name": "Direct URL (user specified)",
       "kind": "html+csv",
@@ -67,7 +91,9 @@
       "access": {
         "min_interval_s": 0.0,
         "user_agent": "",
-        "notes": ["ネットワークを使わない。収集元の規約確認は利用者の責任範囲。"]
+        "notes": [
+          "ネットワークを使わない。収集元の規約確認は利用者の責任範囲。"
+        ]
       },
       "coverage": "CSV / HTML テーブル / 保存済み原本の再処理"
     }
