@@ -2,7 +2,9 @@
 
 作成日: 2026-12-05 / 調査対象: `matkit` リポジトリ、`github.com/mame7743/unit`
 
-## 1. matkit リポジトリの状態
+## 1. matkit リポジトリの状態（初回調査）
+
+以下は履歴。現在の実装と改訂計画の差分は [07-plan.md](07-plan.md) を参照。
 
 ```
 $ git log --oneline
@@ -103,9 +105,9 @@ matkit が行うのは「表記の書き換え」（`/K` → `1/K`、`×10⁻⁶
 | 手元の CSV / HTML | **採用**（テストと再処理の土台） | ネットワーク不要、ライセンスは利用者が明示 |
 | 任意 URL（利用者指定） | **採用**（ライセンスは unknown） | 利用者が明示した場合のみ。robots.txt を尊重 |
 | NIST TRC 低温物性ページ | **採用**（P2 で実装） | robots.txt は 404（制限の宣言なし）。内容は**曲線フィット係数**なので、係数として保存し `matkit evaluate` で値を計算する |
-| NIMS MDR | 不採用（物性値ソースとして） | 銅のバルク物性が無い。規約第3条が「教育又は研究開発目的の個人に限り」。504 が 2 割 |
+| NIMS MDR | 不採用（物性値ソースとして） | 調査範囲で対象の銅バルク物性を特定できず。規約第3条が「教育又は研究開発目的の個人に限り」。調査中 30 件のリクエストのうち 6 件が 504 |
 | Wikidata | 保留 | CC0 で魅力的だが、単位が QID で与えられ、同一物性に矛盾する複数値がある |
-| Materials Project | 採用候補 | 常温弾性率を計算値で返す。API キー必須（401）。実レスポンス未検証 |
+| Materials Project | 採用候補 | 仕様に計算値の項目あり。API キー必須（401）。銅のデータ本体・温度条件は未検証 |
 | MatWeb | **不採用** | robots.txt が `User-agent: * / Disallow: /` |
 | MakeItFrom / Engineering ToolBox | **不採用** | 利用条件を確認できていない（推測で使わない） |
 
@@ -128,11 +130,7 @@ matkit が行うのは「表記の書き換え」（`/K` → `1/K`、`×10⁻⁶
 
 ## 4. 未確認・未決定事項
 
-1. ~~`matkit fetch --source aist`~~: **決着（P2）**。AIST の `tpds.db.aist.go.jp` /
-   `sdbs.db.aist.go.jp` は TCP 443 でタイムアウトし、robots.txt・規約・API を
-   一切観測できなかった。`www.aist.go.jp` は到達できるが、公開 API 付きの材料 DB は
-   特定できず。よって `aist` は実装しない（`sources.json` に `status: rejected` と
-   根拠を記録）。TPDS に到達できる環境で規約を確認できたら再評価する。
+1. AIST の `tpds.db.aist.go.jp` / `sdbs.db.aist.go.jp` は調査時の TCP 443 でタイムアウトし、robots.txt・規約・API を観測できなかった。`www.aist.go.jp` には到達。`aist` は未実装で、旧 `sources.json` の自動経路判定は `rejected`。改訂計画では接続不能・再調査待ちとして、到達できた時点で収録と規約を確認する。
 2. `unit` のバージョン表記（`--version` が無い）。matkit は `unit properties --json` の
    内容のハッシュを「能力の指紋」として記録している。バージョン番号が入れば置き換える。
 3. PDF 抽出（`pdfplumber`）の採否と、スキャン PDF の扱い。

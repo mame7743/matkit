@@ -1,10 +1,12 @@
 # 04 CLI 仕様
 
+§1–4 は現行仕様。追加コマンドと互換方針は §5 に分ける。
+
 ## 1. 共通仕様
 
 - 非対話。標準入力・標準出力・標準エラーを使う。プロンプトを出さない。
-- `--json` で機械可読出力。付けなければ人が読む形式。
-- 文書を受け取るコマンドは `-` で標準入力から JSON を読む。
+- `--json` は原則エンベロープ形式。`catalog` / `schema` は例外で JSON 本体を出す。
+- `normalize` / `evaluate` / `check` / `inspect` は `-` で標準入力の材料文書 JSON を読む。エンベロープは直接読めない（`data.document` を抽出する）。
 - `--store DIR` でストアを指定（既定 `.matkit`、環境変数 `MATKIT_STORE`）。
 - 環境変数: `MATKIT_STORE` `MATKIT_OFFLINE` `MATKIT_CONTACT` `MATKIT_UNIT`。
 - `--offline` / `MATKIT_OFFLINE=1` でネットワークを使わない。
@@ -31,7 +33,7 @@
  "errors":[{"code":"invalid_data","message":"…","hint":"…"}]}
 ```
 
-`command` `code` `severity` は機械可読な語彙。`message` は人向け。
+`command` `code` `severity` は機械可読な語彙。`message` は人向け。`check` で検査結果が得られた場合はエラーがあっても `ok: true` と `data.document.report` を返し、終了コード 1 を使う。引数の解析段階等ではエンベロープを返せないことがある。
 
 ### 終了コード（公開インターフェース、変更しない）
 
@@ -76,7 +78,7 @@
 
 | オプション | 説明 |
 | --- | --- |
-| `--source` | `wikipedia` / `file` / `url`（省略時は URL から推定） |
+| `--source` | `wikipedia` / `nist_trc` / `file` / `url`（省略時は URL から推定） |
 | `--material` | 材料名・別名（カタログ照合。未登録なら終了コード 4） |
 | `--url` | 取得対象。`--source file` ならパス |
 | `--license` `--license-url` | ライセンスを明示（宣言値と違えば note に残す） |
@@ -88,7 +90,7 @@
 ### `matkit extract TARGET [options] [--json]`
 
 `TARGET` は保存済み `raw_id`（前方一致可）または手元のパス。パスなら file 収集元として
-取り込んでから抽出する。定型データ（HTML の infobox / 縦長テーブル、CSV）のみ対応。
+取り込んでから抽出する。定型データ（HTML の infobox / 縦長テーブル、CSV、対象 NIST HTML の相関式）のみ対応。PDF / Excel は未対応。
 
 | オプション | 説明 |
 | --- | --- |
@@ -221,6 +223,26 @@ $ echo $?
 1. `matkit sources --json` → `matkit search <name> --json` で取得先を決める。
 2. `matkit fetch … --json` の `data.raw.raw_id` を控える。
 3. 抽出以降は文書ファイルを渡して 1 段ずつ進める（途中結果を確認できる）。
-4. 失敗は終了コードで判断する。4 は「その収集元を使ってはいけない」、
-   6 は「環境（`unit`）の問題」で、データの問題ではない。
-5. `check` の warning は**消そうとしない**。条件が原文に無いなら、無いまま記録する。
+4. 失敗は終了コードとエラー種別で判断する。4 にはアクセス拒否だけでなくオフラインや通信失敗も含まれる。取得制限は迂回しない。6 は `unit` の環境問題。
+5. `check` の warning は条件を推測して消さない。`check` の成功を採用と同一視しない。
+
+## 5. 改訂 MVP の CLI 案（未実装）
+
+| コマンド | フェーズ・意味 |
+| --- | --- |
+| `matkit sources list [--json]` | P0。Registry の一覧。旧 `matkit sources [--json]` は現行表示・JSON を維持 |
+| `matkit sources inspect SOURCE [--json]` | P0。経路、観測、利用条件、実装状況、判定履歴・再調査条件。通信なし |
+| `matkit sources probe SOURCE [--offline] [--json]` | P1。許可された URL への明示的な最小限の到達確認。オフラインでは通信せず終了コード 4。観測と採用を区別し、データ本体・認証情報を取得・送信しない |
+| `matkit sources search --property KEY [--material NAME] [--json]` | P1。Registry の対象範囲を検索。候補・収録未確認も明示。トップレベル `search QUERY` は既存カタログのまま |
+| `matkit extract DATASHEET.pdf --out DOC [--json]` | P0。許諾済み・テキスト層のあるローカル PDF の限定抽出。未対応の資料／表は理由を返す。自動取得しない |
+| `matkit coverage --material NAME [--grade GRADE] [--document DOC]... [--json]` | P1。指定された文書・候補・レビュー記録から不足を計算。ファイルの探索範囲とプロファイルの入力形式は実装前に確定 |
+| `matkit compare DOC [DOC ...] [--json]` | P1。明示された文書の比較（シェルで展開した `properties/*.json` も可）。材料や条件を勝手に同一視・統合しない |
+| Review | P1。人による確認記録を非対話で取り込む。手書きの採否を検査して保存できるようにする。サブコマンド名と引数は未決定 |
+| `matkit export --material NAME [--document DOC]... [--format json\|markdown] [--out PATH]` | P1。出典付き調査レポート。許可された内容と不足理由を出す。`--json` を提供する場合は共通エンベロープで構造化結果、`--format json` は成果物 JSON と区別する |
+
+互換方針:
+
+- `sources` のサブコマンド化で裸の `sources`、`sources --json`、`--store` の既存用法・`command: "sources"`・`data.sources` / `data.declared` を壊さない。新しい詳細表現は新サブコマンドから出す。既存 ID `nist_trc` は維持し、`nist-trc` を導入する場合も入力別名に留め、保存・JSON の正規 ID は変えない。
+- `fetch` / `extract` / `evaluate` / `normalize` / `check` / `inspect` の引数・安定した終了コードは流用する。`--source` の拒否やネットワーク制約を緩和しない。未実装のコマンドを空のまま公開しない。
+- 新規コマンドは非対話。`--json` の標準出力は JSON 1 件のみ（ログは標準エラー）。文書入力を取るコマンドでは `-` を最大 1 入力の標準入力として扱う。`--out` の成果物と stdout のエンベロープを混ぜない。既存の `--out -` は裸の文書 JSON を指定するものではない。
+- 調査結果が空・不足・比較不能でも処理成功なら 0 と理由を返す。入力不正は 2 / 3、アクセス・通信失敗は 4、抽出失敗は 5、`unit` 不具合は 6 とする。新規・変更対象では入力スキーマ違反を 3 の構造化エラーに揃える（現行の一部で 70 に落ちる箇所は互換テストを伴う小修正）。

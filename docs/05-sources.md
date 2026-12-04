@@ -1,7 +1,6 @@
 # 05 収集元の候補と利用条件
 
-2026-12-05 に実際に `robots.txt` とレスポンスを取得して確認した内容。
-**確認できていない利用条件を「大丈夫」と書かない**のがこの文書の方針。
+旧計画での調査記録（Registry の記録日: 2026-12-05）。以下の扱いは調査時のもので、現在も同じ応答・利用条件であるという確認ではない。**新しい評価軸・再評価方針は [08-source-registry.md](08-source-registry.md)**。今回は再取得や採用の変更を行っていない。
 
 ## 1. 採用
 
@@ -22,8 +21,7 @@
 線膨張率 16.64×10⁻⁶ /K（20 °C）、熱伝導率 401 W/(m·K)、ポアソン比 0.34、
 ヤング率 110–128 GPa、せん断弾性率 48 GPa、体積弾性率 140 GPa、比熱 384.603 J/(kg·K)。
 
-保存物（原本 HTML）は CC BY-SA の派生物なので、`MaterialDocument.raws[].license` に
-帰属を保持し、`matkit inspect` が引用文を出す。
+原本 HTML の保存記録に対して `MaterialDocument.raws[].license` に帰属を保持し、`matkit inspect` が引用文を出す。これだけで派生物・共有時の利用条件の審査はできない。
 
 ### nist_trc — NIST Cryogenic Technologies (TRC)
 
@@ -63,9 +61,7 @@
 
 ### NIMS Materials Data Repository（`mdr.nims.go.jp`）
 
-- robots.txt: `/contacts/` `/dashboard/` `/links/` のみ拒否。概ね許可。
-- データセット単位でライセンスが異なる（CC0 / CC BY など）。API（OAI-PMH / REST）の
-  仕様確認が未完。**データセットを特定してから**アダプターを作る。
+初回調査では保留（robots とデータセット別ライセンスを予備確認）。その後の実測・物性値ソースとしての判定は §3 に記録。
 
 ### Wikidata（`wikidata.org`）
 
@@ -80,10 +76,9 @@
 ### メーカー技術資料（PDF）
 
 銅合金メーカーのデータシート PDF は有用だが、配布条件が資料ごとに異なる。
-`--source file` で利用者が持ち込む形を先に成立させ、PDF 抽出（Phase 3）と
-利用条件の記録方法を決めてから自動取得を検討する。
+改訂計画では、許可された資料を `--source file` 等で持ち込む経路を優先する（PDF 抽出は新 P0、現行は未対応）。自動取得とローカル解析・保存の可否を別にする。
 
-## 3. 採用候補と不採用の判定（P2 で実測）
+## 3. 採用候補と不採用の判定（旧 P2 で実測）
 
 判定は `src/matkit/data/sources.json` の `status` と `decision`（理由・根拠 URL・日付）に
 機械可読で残している。`matkit sources` はこれを表示し、**採用していない収集元の
@@ -95,31 +90,26 @@
 | --- | --- |
 | 取得方法 | `GET https://api.materialsproject.org/materials/summary/?formula=Cu&_fields=…`（`X-API-KEY` 必須） |
 | 実測 | `/openapi.json` 200（v0.88.3、`security: ApiKeyAuth`）。データ本体は **401** `No API key found in request` |
-| ライセンス | CC BY 4.0 / CC BY-NC 4.0（レスポンスの `license` で区別、クエリ `license=BY-C|BY-NC|All`） |
+| ライセンス | 旧調査では CC BY 4.0 / CC BY-NC 4.0 が候補。OpenAPI の `license` クエリに `BY-C` / `BY-NC` / `All`。個別レスポンスのライセンスは未確認 |
 | 値の種類 | **第一原理計算値**（測定値ではない）。`density` g/cm³、`bulk_modulus`/`shear_modulus` GPa |
 | 判定 | 採用候補。`MATKIT_MP_API_KEY` がある環境でのみ有効化する。**実レスポンスは未検証**（キーが無いため） |
 
-銅の常温弾性率が現在の収集元に無いため、価値は高い。実装するときの条件:
-
-1. キー未設定なら `fetch` を明示エラーにする（黙って別の収集元に落とさない）。
-2. 計算値であることを `derivation` / `conditions` に残し、Wikipedia の測定値と
-   `conflicting_values` で誤検知しないようにする（`applicability.basis` で区別）。
-3. NC ライセンスのデータは `redistribution: restricted` として記録し、再配布しない。
+OpenAPI の対象項目は計算された弾性定数などの**候補**で、銅の実レコードや室温での適用性は未確認。Wikipedia には銅一般のヤング率範囲があるが、特定グレードの試験値の代わりにはならない。アダプター開発前にキー・権利・実際の収録を確認し、計算条件と値の種別を記録する。NC 等の資料の利用範囲は資料単位で確認する。
 
 ### nims_mdr — NIMS Materials Data Repository（不採用：物性値ソースとして）
 
 | 項目 | 内容 |
 | --- | --- |
 | robots.txt | `/contacts/` `/dashboard/` `/links/` `/users/` のみ拒否。`/catalog` `/downloads` `/files` は**コメントアウト**（許可） |
-| API | `GET /api/v1/datasets?q=copper` 200（JSON:API、20 件/ページ、`total 159`）。`q` 以外のパラメータは無視される |
+| API | `GET /api/v1/datasets?q=copper` 200（JSON:API、20 件/ページ、`total 159`）。旧 `/catalog?q=copper` は 410。`meta.links.next` は `page[page]` 付き。試した `resource_type`、`per_page` は結果に反映されなかった |
 | OAI-PMH | `/oai`（`/catalog/oai` は **404**）。全件 `ListIdentifiers` は **504**、`from/until` で分割すれば 200 |
-| 銅のデータ | **バルク物性は無い**（XAFS スペクトル、格子熱伝導率計算、誘電関数のみ） |
+| 銅のデータ | **調査範囲で対象の銅バルク物性を特定できず**。観測したのは XAFS スペクトル、格子熱伝導率計算、誘電関数等 |
 | ライセンス | データセット単位（`rights[].identifier` で CC0 / CC BY 4.0 / InC を実測） |
 | 利用規約 | 第3条「**教育又は研究開発目的で利用する個人に限り**」提供。第5条「Right Statement に従い出典明示」 |
 | 安定性 | 30 リクエスト中 6 回が 504 |
 | 判定 | **不採用**（物性値ソースとして）。メタデータ（DOI・ライセンス・md5）専用なら別途判断。用途ゲートが必須 |
 
-### aist_tpds — AIST（不採用：検証不能）
+### aist_tpds — AIST（旧判定: 不採用／新設計: 接続不能・再調査待ち）
 
 - `www.aist.go.jp` は 200。しかし `tpds.db.aist.go.jp` / `sdbs.db.aist.go.jp` は
   **TCP 443 でタイムアウト**（Azure Japan East の IP）。
@@ -131,10 +121,10 @@
 
 | 収集元 | 判定と根拠 |
 | --- | --- |
-| AFLOW (AFLUX) | ライセンス文が無い。`elastic_tensor_voigt` 等は HTTP 200 で `DB Fail!null`。取得できるのは計算密度のみ |
-| OQMD (OPTIMADE) | 200 だが返るのは結晶構造のみ（密度・弾性・熱物性なし） |
-| JARVIS (NIST) | robots.txt は許可だが `/optimade/v1/info`・`/jarvisdft/api/` が 404。取得経路を確認できず |
-| 銅合金メーカー PDF | 自動取得を明示許諾するサイトは無い。JX金属は著作権留保を明記。`--source file` で利用者が持ち込む |
+| AFLOW (AFLUX) | 調べたドキュメントではライセンス文を確認できず。`elastic_tensor_voigt` 等は HTTP 200 で `DB Fail!null`、試した経路で計算密度を確認 |
+| OQMD (OPTIMADE) | 試した `/structures` は 200 で結晶構造を返した。対象物性は取得できず |
+| JARVIS (NIST) | robots.txt は確認できたが `/optimade/v1/info`・`/jarvisdft/api/` が 404。対象データの取得経路を確認できず |
+| 銅合金メーカー PDF | 調べたサイトで自動取得の明示許諾を確認できず。JX金属は著作権留保を明記。資料の持ち込み可否・抽出対応は別判定 |
 
 ## 4. 不採用
 
@@ -144,10 +134,11 @@
 | MakeItFrom (`www.makeitfrom.com`) | robots.txt が 404 で実質無制限だが、利用条件を確認できていない（商用データベース）。確認まで使わない |
 | Engineering ToolBox ほか | 同上（利用条件未確認） |
 
-robots.txt に拒否が書かれていなくても、**利用条件を確認できなければ採用しない**。
-`data/catalog.json` に URL を登録しないことで、matkit からは到達できなくなる。
+robots.txt に拒否が書かれていなくても、**利用条件を確認できなければ自動収集に採用しない**。カタログに登録しないことはカタログ経由の取得を防ぐだけであり、汎用 URL の権利確認にはならない。取得制限の迂回には使わない。
 
-## 5. 収集元を追加する手順
+## 5. 現行実装での収集元登録手順
+
+ここは旧宣言形式の手順。追加・再評価の判断は [08](08-source-registry.md) を参照する。
 
 1. ライセンス・利用条件・robots.txt・レート制限を確認する（この文書に追記する）。
    確認できた事実（HTTP ステータス・引用）を残し、確認できないものは採用しない。

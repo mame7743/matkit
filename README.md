@@ -1,13 +1,10 @@
 # matkit
 
-工学・CAE 用途の材料物性値を、**収集 → 抽出 → 正規化 → 検証 → 確認** の順に扱う
-Python ツールキット。CLI ファーストで設計し、同じ機能を Python API からも使える。
+工学・CAE 向けの材料物性値を、**人と AI エージェントが同じ CLI で調査・収集・検証する**ための Python ツールキット。特定のデータベースで網羅することより、どの資料・条件から得た値か、何がまだ足りないかを説明できることを重視する。主要処理は Python API からも使える。
 
-- 単位換算・正規化は Go 製 [`unit`](https://github.com/mame7743/unit) に委譲する（再実装しない）
-- 原本・出典・抽出箇所を保持し、ネットワーク無しで再処理できる
-- 取得できない情報は**推測で補完しない**（`null` のまま保存し、検証が指摘する）
-- 利用条件を確認できない収集元は**採用しない**（判定と根拠は `matkit sources` に出る）
-- LLM を使わなくても全機能が動く。`--json` と終了コードで AI エージェントからも操作できる
+許諾済みソースからの自動収集、手元の資料の持ち込み、AI による調査支援を同じ作業の入口とする。利用条件は取得・保存・共有・LLM への入力で別に確認する。単位の正規化・次元は Go 製 [`unit`](https://github.com/mame7743/unit) に委譲する。不明な条件や単位は推測せず、既存の処理は LLM なしで動作する。
+
+## 現行 CLI の例
 
 ```
 matkit sources
@@ -35,18 +32,17 @@ uv run matkit --version
 uv run matkit sources          # 収集元とライセンス・利用条件
 ```
 
-## 何が作られるか
+## 現行の保存形式
 
 ```
 .matkit/
 ├── raw/raw-<sha256先頭16>.<ext>        原本（内容アドレス、無改変）
 ├── raw/raw-<sha256先頭16>.meta.json   出典・取得日時・robots 判定・ライセンス
 ├── extract/raw-<…>.json               抽出結果
-├── materials/<材料>/material.json     材料文書
 └── cache/robots/<host>.txt            robots.txt のキャッシュ
 ```
 
-材料文書には物性値ごとに「原文の値」「`unit` が変換した値」「測定条件」
+CLI では `--out copper.json` 等で材料文書を保存する。材料文書には物性値ごとに「原文の値」「`unit` が変換した値」「測定条件」
 「出典・原本ハッシュ・抽出箇所」「検証結果」が入る。曲線フィットは物性値ではなく
 `correlations` として保存し、`matkit evaluate` で計算した値には `derivation`
 （相関式 ID・温度・適合誤差）を付けて測定値と区別する。
@@ -62,15 +58,19 @@ uv run matkit sources          # 収集元とライセンス・利用条件
 | [docs/04-cli.md](docs/04-cli.md) | CLI 仕様、JSON エンベロープ、終了コード |
 | [docs/05-sources.md](docs/05-sources.md) | 収集元の候補とライセンス・robots.txt の実測結果 |
 | [docs/06-testing.md](docs/06-testing.md) | テスト戦略、フィクスチャの更新方法 |
-| [docs/07-plan.md](docs/07-plan.md) | 実装計画、既知の制限、未決定事項 |
+| [docs/07-plan.md](docs/07-plan.md) | 現状との差分、改訂 P0–P2、未決定事項と技術リスク |
+| [docs/08-source-registry.md](docs/08-source-registry.md) | 到達性・利用条件・収録・実装・採用を分離する Registry 設計と再評価 |
+| [docs/09-coverage.md](docs/09-coverage.md) | 不足物性の管理、比較、人による確認と出典付き出力の設計 |
 | [schemas/](schemas/) | JSON Schema（材料文書・原本メタデータ） |
 | [skills/matkit-material-research/](skills/matkit-material-research/SKILL.md) | AI エージェント向けの操作手順 |
 
-## 現状と制限
+## 現状と次の開発
 
-MVP（銅の一連の処理）は動作する。PDF/Excel 抽出、全文検索、材料グレード、
-LLM 抽出、比較・可視化は未実装。未実装の機能は CLI に置いていない。
-詳細は [docs/07-plan.md](docs/07-plan.md)。
+- **実装済み**: 銅の Wikipedia／NIST 取得、ローカル HTML/CSV 抽出、NIST 相関式の評価、正規化・検査・出典表示。Agent Skill から操作できる。`check` は人による原本照合や採用を意味しない。
+- **改訂 MVP（計画）**: P0 は Source Registry、原本の利用条件と証拠、限定 PDF 抽出。P1 は不足の特定、収集元検索、出典比較、人による確認、AI の操作手順、出典付き JSON / Markdown 出力。すべての物性値を埋める必要はない。
+- **後続**: Excel、追加 API、LLM による構造化抽出、グラフ数値化、可視化、モデル同定、MCP/RAG。未実装のコマンドは現在の CLI からは利用できない。
+
+段階計画と完了基準は [docs/07-plan.md](docs/07-plan.md) と [docs/01-requirements.md](docs/01-requirements.md)。
 
 ## テスト
 

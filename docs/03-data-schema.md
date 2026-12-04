@@ -1,6 +1,6 @@
 # 03 データスキーマとストア
 
-**スキーマ版は 0.2.0**（0.1.0 の文書も読める。追加のみの変更）。
+**現行のモデル版は 0.2.0**（`check` は 0.1.0 文書も受け付ける）。以下の §1–5 は現行仕様。Evidence Management の追加案は §6 に分ける。CLI エンベロープの版は別。
 JSON Schema は `schemas/material.schema.json`（材料文書）と `schemas/raw.schema.json`
 （原本メタデータ）。どちらも Pydantic モデルから生成しており、
 `tests/test_schemas.py` がドリフトを検出する。生成方法:
@@ -26,9 +26,9 @@ matkit schema --kind raw      > schemas/raw.schema.json
 ```
 
 - 原本は **sha256 の先頭 16 桁**で名前を決める（`raw_id = "raw-" + sha256[:16]`）。
-  同じ内容を再取得しても raw は増えず、raw_id も変わらない。
+  同じ内容・拡張子ならバイト列を再利用し、raw_id は同じ。現行のメタデータは取得ごとに上書きされる（取得履歴ではない）。
 - 読み出し時に sha256 を再計算して照合する。改変されていれば `DataError`。
-- 書き込みは一時ファイル + `os.replace`（アトミック）。JSON はキー順固定・末尾改行あり。
+- `Store` の書き込みは一時ファイル + `os.replace`。CLI の `--out` / `--in-place` の文書保存は別経路。JSON はキー順固定・末尾改行あり。
 
 ## 2. 材料文書（`MaterialDocument`）
 
@@ -227,11 +227,11 @@ matkit schema --kind raw      > schemas/raw.schema.json
 | `conditions` | 原文にある条件のみ。温度依存物性で条件が無ければ `condition_missing` warning |
 | `provenance` | 全物性値に必須。空にできない（`check` が error） |
 | `locator.excerpt` | 原本の該当箇所のテキスト（最大 400 文字） |
-| `status` | `extracted` → `normalized` → `validated`。check 後は全件 `validated` |
+| `status` | `extracted` → `normalized` → `validated`。現行の `validated` は検査済みの印で、エラーなし・原本照合済み・採用済みを意味しない |
 | `id` | `{material_key}:{property|slug}:{raw の sha 先頭8}:{連番}` で決定的 |
 | `correlations[].coefficients` | 原文の十進表記のまま。`---` などのプレースホルダは `numeric: false` |
 | `correlations[].form` | 評価できる形のみ。`null` は「評価しない」の意味（失敗ではない） |
-| `derivation` | 導出値に必須。無い `PropertyRecord` は測定値（または抽出値） |
+| `derivation` | 相関式からの導出値に必須。無いレコードを実測値とはみなせない |
 
 ### 数値を文字列で持つ理由
 
@@ -277,7 +277,7 @@ matkit は文字列のまま保存し、必要な解釈は `unit` と `decimal.D
 }
 ```
 
-`extract/` に保存する抽出結果ファイルは次の形（再処理の監査用）:
+`extract/` に保存する抽出結果ファイルは次の形（raw ID ごとに最新の、マージ前の抽出結果。同一 raw の再処理履歴ではない）:
 
 ```json
 {"raw_id": "raw-…", "extractor": "html-infobox+table/0.1.0",
@@ -286,9 +286,8 @@ matkit は文字列のまま保存し、必要な解釈は `unit` と `decimal.D
 
 ## 4. スキーマのバージョン方針
 
-- `schema_version` は破壊的変更でのみ上げる。フィールド追加は追加のみ（`Open` 基底クラスは
-  未知フィールドを無視して読む）。
-- 読み込み時に `schema_version` が未知なら `check` が
+- 現行の `Open` 基底クラスは未知フィールドを無視し、再保存で失う。新版を旧版で書き戻しても拡張情報が保存される保証はない。
+- `schema_version` が未知なら `check` が
   `schema_version_unsupported` error を出す。黙って解釈しない。
 - 変換が必要になったら `matkit-migrate` 相当を別途用意する（未実装）。
 
@@ -321,3 +320,24 @@ matkit は文字列のまま保存し、必要な解釈は `unit` と `decimal.D
 | warning | `correlation_range_missing` | 適用温度範囲が無い |
 | warning | `derivation_outside_range` | 評価温度が資料の範囲外（外挿） |
 | info | `correlations_only` | 相関式だけの文書（`evaluate` 前） |
+
+## 6. Evidence Management の拡張設計（未実装）
+
+既存 `MaterialDocument` / `PropertyRecord` / `RawRecord` を再利用する。下記は追加項目・型の案で、`schemas/` は現行実装のまま。材料文書・原本・CLI エンベロープ・Registry の版は個別に管理する。旧文書を読むテストを維持し、追加項目の初期値は未知／未確認。新しい型で書き出す前に版検査と変換方針を決め、旧 CLI で新版を書き戻す運用を推奨しない。
+
+| 対象 | 保持・追加する情報 |
+| --- | --- |
+| 材料／物性 | `MaterialInfo` の材料名、規格、グレード、状態。レコードの採取対象と結び付ける（混在グレードを文書の材料属性で上書きしない）。物性キーと原ラベルを併記 |
+| 値・条件 | 原値・原単位・raw text と `unit` の正規化結果を保持。試験温度・方向・熱処理・適用温度範囲などを原文と構造化値で保持し、読めない項目は不明。`Correlation` と `derivation` は維持 |
+| 値の性質 | `value_basis`（案）: `measured / calculated / estimated / unknown`。別軸の `source_role`: `primary / literature / unknown`。文献値は資料の由来であり文献に実測／計算のどちらも載る。既存の相関評価は `calculated` + `derivation`、その他は根拠なしに実測へ移行しない |
+| 資料と取得来歴 | URL または DOI・資料番号・版等の識別子、取得日時、実際の原本の SHA-256、source ID と利用条件の根拠。内容 ID はバイト列の識別に使い、同じバイト列でも取得元・利用条件の異なる取得イベントを別 ID で記録する |
+| 抽出根拠 | `Provenance` と `Locator` を拡張。抽出方法（定型・手動・LLM）と実行器・版、CSV の行・列、PDF の物理ページ（1 始まり）と判明した表番号／セル／ページ上の位置。抜粋は許されるときのみ保存し、代わりに資料 ID・ページ等で参照できるようにする |
+| 検査と採用 | 既存の処理 `status` を再利用し、機械検査結果・原本照合・採否は別の記録。見直し対象のレコード ID と内容指紋を持ち、材料・値・条件・根拠・正規化結果が変われば以後の確認を失効させる。原本照合は人の記録または対応する決定論的照合で残し、単なる locator の存在と区別 |
+
+### 保存と再実行の境界
+
+- 許諾済み資料は既存の内容アドレスの原本ストアへ保存する。複製不可でもローカル解析と参照記録が許される場合は、永続コピーなしの参照モードで扱う（案）。ハッシュは実際に読んだバイト列からのみ計算し、読めない資料では未確認のままとする。再実行時は利用者が資料を再提示し、ハッシュを照合する。原本の自動ダウンロードで補わない。
+- 取得イベント、処理結果の入力参照・版、レビューと出力が結び付くようにする。時刻や出力先が異なっても、入力の内容・設定を特定できるようにする。既存 `raw_id` だけを監査上の取得 ID にしない。
+- `check` は現行では出典の項目を確認するが、原本を開き直して抜粋まで証明しない。新しい原本照合は `raw_sha256`（原本が再読できる場合）、取得来歴と locator、該当する値・単位・条件の根拠を確認する。原本を読めない場合は「未照合」とする。
+- PDF から手作業で CSV に転記する場合は転記方法を明示し、CSV 自体の locator と元資料の識別子・ページ・表を区別する。転記後の CSV のハッシュを PDF 原本のハッシュとはみなさない。
+- LLM 候補の入口は別の外部入力スキーマを想定する。`accepted`・検査成功等は入力から信用せず、型・数値と根拠を決定論的に検査する。照合できないものは理由付きの候補に留め、正式な採用データとは混ぜない。
