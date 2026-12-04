@@ -29,6 +29,18 @@
 | P1b: 確認・報告 | 非対話の人による原本照合・採用記録、出典付き JSON / Markdown 出力、Operator Skill の更新 | 保存済みの原本またはローカル PDF/CSV から追加調査・再処理・人の確認・不足報告まで実証（[完成条件](01-requirements.md#4-改訂-mvp-の完成条件銅)） |
 | P2: 拡張 | 確認済みソース・材料 API の追加、Excel、LLM 抽出、グラフ数値化、可視化、材料モデル同定、MCP/RAG | 独立に検討。API キーや LLM の利用可否を P0/P1 の完了条件にしない |
 
+### AI エージェント中心の増分（A0–A4）
+
+[12-agent-first-design.md](12-agent-first-design.md) に従い、調査を「Run」として実行・監督する形へ
+段階的に移す。A0（Run モデル・ツール・内蔵 scripted エージェントを CLI で）→ A1（Qt を Run 画面
+中心へ）→ A2（Coverage/Compare と人の判断）→ A3（外部エージェント `run next/apply`）→
+A4（LLM アダプタ・任意）。**LLM 無しで A0–A3 が完走する**ことを制約にする。
+
+資産管理（ライブラリ検索・ソースポリシー・スキル・プロンプト）は
+[13-ai-assets-design.md](13-ai-assets-design.md) の B0–B4 として、A0–A1 の後ろに段階的に足す。
+B0（ライブラリ検索）と B1（ソースポリシー）は LLM なしで完結する。索引 DB は持たず、
+RAG は範囲外（再開条件は 13 §6.4）。
+
 P0→P1 を改訂 MVP とする。P0a から小さく着手し、基盤が固まる前に MP などのアダプターや汎用 PDF/LLM 抽出を増やさない。既存 CLI の削除や言語変更は行わない。
 
 ### 任意の調査・設定 GUI

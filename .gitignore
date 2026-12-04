@@ -224,5 +224,6 @@ __marimo__/
 
 # matkit
 .matkit/
+.demo/
 .pytest_cache/
 .ruff_cache/

@@ -20,7 +20,12 @@ matkit schema --kind raw      > schemas/raw.schema.json
 ├── extract/
 │   └── raw-b26395e10c545cf4.json         抽出結果（再処理の記録）
 ├── materials/
-│   └── copper/material.json              材料文書
+│   └── copper/material.json              材料文書（GUI が自動で一覧する）
+├── documents/
+│   └── copper-nist.json                  材料文書（`--out` の出力先の例。GUI も一覧する）
+├── studies/
+│   └── copper-study/profile.json         調査プロファイル（要求条件・草案版 0.1.0-draft）
+├── sources.local.json                    利用者が記録した収集元の候補（取得は有効化しない）
 └── cache/
     └── robots/en.wikipedia.org.txt       robots.txt のキャッシュ（24 時間）
 ```
@@ -29,6 +34,65 @@ matkit schema --kind raw      > schemas/raw.schema.json
   同じ内容・拡張子ならバイト列を再利用し、raw_id は同じ。現行のメタデータは取得ごとに上書きされる（取得履歴ではない）。
 - 読み出し時に sha256 を再計算して照合する。改変されていれば `DataError`。
 - `Store` の書き込みは一時ファイル + `os.replace`。CLI の `--out` / `--in-place` の文書保存は別経路。JSON はキー順固定・末尾改行あり。
+
+### 調査プロファイル（`StudyProfile`、草案）
+
+GUI の「調査設定」が保存する要求条件。**Coverage の算定は未実装**なので、この型は要求を
+保持するだけで、値の適合判定は行わない。`profile_id` は slug、`revision` は 1 から単調増加。
+GUI の更新は `revision` の一致を要求し、不一致は 409 として上書きしない。
+
+```json
+{
+  "schema_version": "0.1.0-draft",
+  "profile_id": "copper-study",
+  "revision": 2,
+  "title": "銅の調査",
+  "material": {"key": "copper", "name": null, "standard": "UNS", "grade": "C10100", "state": null},
+  "requirements": [
+    {
+      "property": "thermal_conductivity",
+      "temperature": {"kind": "point", "value": "20", "low": null, "high": null, "unit": "°C"},
+      "allowed_value_basis": ["measured"],
+      "note": null
+    }
+  ]
+}
+```
+
+`temperature.kind` は `none`（温度で絞り込まない）／`point`／`range`。数値は十進文字列で、
+`range` は `low ≤ high` を検査する。`allowed_value_basis` は
+`measured` / `calculated` / `estimated` / `unknown` で、空・重複は不可。
+未知の `schema_version` は保存も上書きもしない（`src/matkit/profiles.py`）。
+
+### ローカル記録の収集元（`LocalSourceRecord`、草案）
+
+GUI の「収集元」画面が書く候補メモ。**取得・保存の許可ではない**。matkit の取得経路は
+同梱の `data/sources.json`（と `get_source()` のゲート）だけを見るため、ここに URL を
+書いても `fetch --source` は有効にならない（テストで固定）。
+
+```json
+{
+  "schema_version": "0.1.0-draft",
+  "sources": [
+    {
+      "schema_version": "0.1.0-draft",
+      "id": "jx-nmm-pdf",
+      "name": "JX金属 技術資料",
+      "kind": "pdf",
+      "url": "https://www.jx-nmm.com/guide/",
+      "license": null,
+      "status": "candidate",
+      "notes": ["手元に PDF がある。自動取得の許諾は未確認"],
+      "updated_at": "2026-12-05T03:40:00Z"
+    }
+  ]
+}
+```
+
+`kind` は `url` / `html` / `api` / `pdf` / `excel` / `csv` / `file` / `other`、
+`status` は `candidate` / `deferred` / `rejected`（`adopted` は持たない — 採用は同梱宣言と
+アダプターの話であり、GUI から付与できない）。未知版・壊れたファイルは読み取り時に
+理由を返し、GUI は保存を 409 で拒否して上書きしない。
 
 ## 2. 材料文書（`MaterialDocument`）
 

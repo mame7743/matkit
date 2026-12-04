@@ -20,7 +20,8 @@ uv run ruff format --check src tests
 ```
 
 `unit` が PATH に無い環境では、`unit` を使うテスト（`tests/test_pipeline.py`）だけ
-skip される。それ以外は動く。
+skip される。`PySide6` を入れていない環境では Qt のテスト（`tests/test_qt.py`）が skip
+される（`QT_QPA_PLATFORM=offscreen` で画面なし実行）。
 
 ## 3. 層と対応ファイル
 
@@ -38,6 +39,10 @@ skip される。それ以外は動く。
 | ストア | 内容アドレス、ハッシュ検証、前方一致、改変検出 | `test_store.py` |
 | 収集元 | カタログ、robots 判定、ライセンス上書き、オフライン | `test_sources.py` |
 | CLI | 終了コード、JSON エンベロープ、stdin、`--offline` | `test_cli.py` |
+| GUI（共通層） | 文書・材料・収集元・プロファイルの読み書き、型付きエラー、版衝突 | `test_workspace.py` |
+| GUI（Web） | トークン・Host・Origin、文書の無改変表示、プロファイルの版衝突、パス逸脱 | `test_gui.py` |
+| GUI（Qt） | offscreen でタブ・件数・材料フィルタ・必要物性の入力を確認（PySide6 無しは skip） | `test_qt.py` |
+| デモデータ | 保存済み原本から 3 文書 + プロファイルを作り、GUI から一覧できる | `test_demo.py` |
 | スキーマ | 同梱 JSON Schema とモデルの一致 | `test_schemas.py` |
 
 ## 4. フィクスチャ
@@ -121,5 +126,10 @@ curl -s https://en.wikipedia.org/robots.txt | sed -n '/User-agent: \*/,/^#/p'
 | Coverage / Compare | 8 項目と 5 状態を確認。同じ材料・条件・種別だけ比較し、範囲や以上を保つ。グレード不明、範囲外、導出値と実測値、条件なし、未評価の相関式を誤って充足扱いしない |
 | Review / Export | `check` 済みでも根拠不一致なら未検証。人の記録なしに採用しない。JSON と Markdown で値・条件・出典・不足理由が対応し、許諾未確認の値・原文を出力しない |
 | CLI / Operator | 旧 CLI・出力形式と終了コードの回帰、新 CLI の非対話・JSON の単一出力・stdin を検査。保存済みの銅の NIST またはローカル資料から、候補発見 → 照合・不足報告 → 出典付き出力を LLM なしで再現 |
+
+視覚・操作の確認は [10-gui-design.md](10-gui-design.md#視覚チェックで見つかった欠陥の扱い) に
+記録した（Chrome 1280/800/375px、キーボード操作、コントラスト）。見つかった欠陥は
+再発防止のため可能な範囲でテストに落とす（例: 検証文言が日本語であること、
+`Settings` の適用元表示、検査済み表示）。
 
 LLM を追加する場合は外部 API をテストに必須とせず、模擬出力で根拠なしの値、不正な型、採用状態の偽装、資料や応答中の命令、送信許可なしの処理を確認する。

@@ -46,6 +46,7 @@
 | 4 | 収集元・ネットワーク・アクセス方針の問題（robots.txt 拒否、オフライン、429） |
 | 5 | 抽出の失敗（対応形式でない、1 件も抽出できなかった） |
 | 6 | 外部ツール `unit` が無い／呼び出し失敗／古い（`normalize` 非対応） |
+| 130 | 中断（Ctrl-C。`gui` の停止も同様） |
 | 70 | matkit 自身の想定外の不具合 |
 
 ## 2. コマンド
@@ -140,6 +141,37 @@ $ matkit evaluate copper.json -t 300 -t 77.35 --property thermal_conductivity --
 - `TARGET` が raw_id: 原本メタデータ（取得日時・sha256・robots 判定・ライセンス）を表示。
 - `--raw`: 抽出箇所（locator）と citation を各物性に表示。
 - `--list-store`: ストア内の raw 一覧を追加表示。
+
+### `matkit qt [--document PATH]... [--json]`
+
+Qt デスクトップ GUI（**推奨**）を起動する。読み取り専用の閲覧と調査設定のみで、
+ネットワークを使わない。PySide6 は任意依存（`uv sync --extra qt`）。
+
+| オプション | 説明 |
+| --- | --- |
+| `--document` | 追加で開く材料文書（省略時は `documents/*.json` と `materials/*/material.json`） |
+| `--json` | 起動情報（`store`・`documents`・`scope`）を出してから GUI を開く |
+| `--store` | ストア（既定 `.matkit` / `MATKIT_STORE`） |
+
+PySide6 が無い場合は終了コード 6 と導入方法（`uv sync --extra qt`）を返す。
+データ操作は `matkit.workspace.Workspace` を経由し、`gui`（Web）と同じ検証を使う。
+
+### `matkit gui [--document PATH]... [--host HOST] [--port N] [--open] [--json]`
+
+ローカルの調査 GUI（読み取り専用の閲覧＋調査設定）を起動する。**既定はオフライン・ループバック限定**。
+
+| オプション | 説明 |
+| --- | --- |
+| `--document` | 表示する材料文書（複数可）。省略時はストアの `materials/*/material.json` |
+| `--host` | `127.0.0.1` / `localhost` / `::1` のみ。それ以外は終了コード 2 |
+| `--port` | 待ち受けポート。`0`（既定）は空きポート |
+| `--open` | ブラウザを開く（既定は URL を表示するだけ） |
+| `--json` | 起動情報（`url`・`store`・`documents`）を 1 件出して待ち受ける。トークンは出力しない |
+
+- 画面は材料文書を**無改変で表示**する。値の適合判定（Coverage）と比較は未実装なので「未実装」と表示する。
+- `/api/*` は起動ごとのトークン（HTML にのみ埋め込む）と `Host` / `Origin` を検査する。外部公開の機能はない。
+- 読み取り以外の更新は調査設定（`studies/<id>/profile.json`）だけで、材料文書は書き換えない。
+- Ctrl-C で停止する。停止中はデータを変更しない（保存は各操作の完了時点）。
 
 ### `matkit catalog [--json/--text]`
 

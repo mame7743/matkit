@@ -77,6 +77,15 @@ src/matkit/
 │   └── records.py      ラベル→物性キー対応、PropertyRecord 組み立て
 ├── normalize.py        文書全体を 1 回の `unit` 呼び出しで正規化
 ├── correlate.py        相関式の評価（log10 多項式 / 有理式）と導出値の生成
+├── workspace.py        UI 非依存の読み書き（文書・材料・収集元・設定・unit 確認）
+├── agent/              エージェント実行（設計案: docs/12。Run・ツール・承認ゲート）
+├── assets/             資産管理（設計案: docs/13。プロンプト・スキル・ライブラリ検索）
+├── inventory.py        材料一覧とエージェント棚卸し（Web / Qt 共通の集計）
+├── profiles.py         調査プロファイル（要求条件・草案 0.1.0-draft）
+├── local_sources.py    ローカルの収集元記録（取得は有効化しない）
+├── demo.py             GUI 試用データの生成（`python -m matkit.demo`）
+├── gui/                ローカル Web UI（標準ライブラリのみ）
+└── qt/                 Qt デスクトップ UI（任意依存: PySide6）
 ├── validate.py         検証（error/warning）
 ├── unit_cli.py         `unit` の検出・能力確認・バッチ実行
 ├── render.py           人が読む出力
@@ -218,6 +227,9 @@ print(document.report.errors, document.report.warnings)
 
 既存の [Agent Skill](../skills/matkit-material-research/SKILL.md) と CLI を利用する。エージェントは JSON と終了コードから、収集元・資料・不足物性を調べ、調査計画と候補を提示し、比較と出典付き報告を行う。人も同じ機能を使え、LLM API は不要。原本へのアクセス、外部送信、採用はエージェントの判断だけで有効にしない。LLM as Extractor、MCP、RAG は独立した後続拡張。
 
-### ローカルの調査・設定 GUI（任意・未実装）
+### 調査・設定 GUI（Qt / Web）
 
-[GUI 詳細設計](10-gui-design.md)。CLI と同じ Python の処理・ストア・`unit` を利用する別の操作面とし、CLI の表示テキストを解析する実装にはしない。閲覧、設定変更、取得・検証の実行を分け、GUI を導入しなくても CLI / Python API を利用できる。
+[GUI 詳細設計](10-gui-design.md)。CLI と同じ Python の処理・ストア・`unit` を利用する別の
+操作面とし、CLI の表示テキストを解析する実装にはしない。閲覧・設定は
+`workspace.py` の同じ関数を使う（Qt: `matkit qt`、Web: `matkit gui`）。GUI を導入しなくても
+CLI / Python API で全機能を利用できる。
