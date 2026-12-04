@@ -145,11 +145,22 @@ class Store:
         return self.root / "materials"
 
     @property
+    def documents_dir(self) -> Path:
+        """材料文書の置き場（GUI が一覧する。`--out` の出力先にも使える）。"""
+        return self.root / "documents"
+
+    @property
     def cache_dir(self) -> Path:
         return self.root / "cache"
 
     def ensure(self) -> None:
-        for path in (self.raw_dir, self.extract_dir, self.materials_dir, self.cache_dir):
+        for path in (
+            self.raw_dir,
+            self.extract_dir,
+            self.materials_dir,
+            self.documents_dir,
+            self.cache_dir,
+        ):
             path.mkdir(parents=True, exist_ok=True)
 
     # --- Raw ---
@@ -255,6 +266,88 @@ class Store:
 
     def save_material(self, material_key: str, payload: dict[str, Any]) -> Path:
         path = self.material_path(material_key)
+        atomic_write_text(path, dump_json(payload))
+        return path
+
+    # --- ローカルの収集元記録（取得は有効化しない） ---
+    @property
+    def local_sources_path(self) -> Path:
+        return self.root / "sources.local.json"
+
+    def read_local_sources(self) -> dict[str, Any]:
+        """保存済みの記録を返す。壊れていても例外にせず、読めない理由を返す。"""
+        from matkit.local_sources import LocalSourceFile
+
+        path = self.local_sources_path
+        if not path.exists():
+            return {"schema_version": LocalSourceFile().schema_version, "sources": []}
+        try:
+            payload = load_json(path)
+        except (OSError, ValueError, DataError) as exc:
+            return {
+                "schema_version": LocalSourceFile().schema_version,
+                "sources": [],
+                "unreadable": f"cannot read {path.name}: {exc}",
+            }
+        try:
+            parsed = LocalSourceFile.model_validate(payload)
+        except ValueError as exc:
+            return {
+                "schema_version": LocalSourceFile().schema_version,
+                "sources": [],
+                "unreadable": f"unsupported or invalid {path.name}: {exc}",
+            }
+        return parsed.model_dump(mode="json")
+
+    def write_local_sources(self, payload: dict[str, Any]) -> Path:
+        from matkit.local_sources import LocalSourceFile
+
+        parsed = LocalSourceFile.model_validate(payload)
+        path = self.local_sources_path
+        atomic_write_text(path, dump_json(parsed.model_dump(mode="json")))
+        return path
+
+    # --- 調査プロファイル ---
+    @property
+    def studies_dir(self) -> Path:
+        return self.root / "studies"
+
+    def profile_path(self, profile_id: str) -> Path:
+        return self.studies_dir / slugify(profile_id) / "profile.json"
+
+    def list_profiles(self) -> list[dict[str, Any]]:
+        """保存済みプロファイルの生 JSON（未対応版も含めて返し、呼び出し側で判定する）。"""
+        if not self.studies_dir.exists():
+            return []
+        profiles = []
+        for path in sorted(self.studies_dir.glob("*/profile.json")):
+            try:
+                payload = load_json(path)
+            except (OSError, ValueError, DataError):
+                profiles.append({"profile_id": path.parent.name, "unreadable": True})
+                continue
+            if isinstance(payload, dict):
+                payload = dict(payload)
+                payload.setdefault("profile_id", path.parent.name)
+                profiles.append(payload)
+        return profiles
+
+    def get_profile(self, profile_id: str) -> dict[str, Any] | None:
+        path = self.profile_path(profile_id)
+        if not path.exists():
+            return None
+        payload = load_json(path)
+        if not isinstance(payload, dict):
+            raise DataError(f"profile is not a JSON object: {path}")
+        return payload
+
+    def save_profile(self, payload: dict[str, Any]) -> Path:
+        """プロファイルをアトミックに書き込む。既存ファイルの版は呼び出し側が確認する。"""
+        profile_id = str(payload.get("profile_id", ""))
+        if not profile_id:
+            raise DataError("profile_id is required")
+        path = self.profile_path(profile_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(path, dump_json(payload))
         return path
 

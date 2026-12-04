@@ -13,6 +13,9 @@ dependencies = [
     "lxml>=5.2",
 ]
 
+[project.optional-dependencies]
+qt = ["PySide6>=6.6"]
+
 [project.scripts]
 matkit = "matkit.cli:main"
 
@@ -20,6 +23,7 @@ matkit = "matkit.cli:main"
 dev = [
     "pytest>=8.2",
     "ruff>=0.5",
+    "PySide6>=6.6",
 ]
 
 [build-system]

@@ -62,6 +62,9 @@ class Settings:
     contact: str | None = None
     unit_binary: str | None = None
     timeout_s: float = 30.0
+    #: どこから来た値か（UI の「適用元」表示用）。"default" / "環境変数" / "コマンドライン"
+    store_origin: str = "既定値"
+    offline_origin: str = "既定値"
 
     @classmethod
     def from_env(cls, **overrides: Any) -> Settings:
@@ -70,6 +73,10 @@ class Settings:
             offline=env_flag("MATKIT_OFFLINE"),
             contact=os.environ.get("MATKIT_CONTACT"),
             unit_binary=os.environ.get("MATKIT_UNIT"),
+            store_origin="環境変数 MATKIT_STORE" if "MATKIT_STORE" in os.environ else "既定値",
+            offline_origin=(
+                "環境変数 MATKIT_OFFLINE" if "MATKIT_OFFLINE" in os.environ else "既定値"
+            ),
         )
         for key, value in overrides.items():
             if value is not None:
