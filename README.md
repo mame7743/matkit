@@ -17,6 +17,7 @@ matkit normalize copper.json --in-place
 matkit check copper.json --in-place
 matkit inspect copper.json --raw
 matkit qt                              # Qt デスクトップの調査画面
+matkit run start --profile copper-study # エージェント実行（Run。LLM 不要・既定はオフライン）
 ```
 
 ## 必要環境
@@ -88,6 +89,9 @@ CLI では `--out copper.json` 等で材料文書を保存する。材料文書�
 ## 現状と次の開発
 
 - **実装済み**: 銅の Wikipedia／NIST 取得、ローカル HTML/CSV 抽出、NIST 相関式の評価、正規化・検査・出典表示。Agent Skill から操作できる。`check` は人による原本照合や採用を意味しない。
+- **エージェント実行（A0・実装済み）**: `matkit run start --profile <id>` が Run を作り、
+  内蔵の決定論的エージェントで「確認→抽出→評価→正規化→検査→報告案」まで進める。行動と観測は
+  `runs/<id>/events.jsonl` に追記され、`run status --json` が状態を再計算する。Coverage は未実装。
 - **GUI（実装済み）**: `matkit qt` のデスクトップ画面（PySide6・任意依存・オフライン）。物性値・条件・出典・抽出箇所の閲覧、**全材料の一覧**、**収集元の管理**（同梱宣言の内訳と、URL/API/PDF/Excel のローカル記録。記録は取得を有効化しない）、**AI エージェントの現状**（手順書・抽出器・CLI 契約・制約）、調査条件（要求プロファイル）の保存ができる。Coverage と比較は未実装。
 - **改訂 MVP（計画）**: P0 は Source Registry、原本の利用条件と証拠、限定 PDF 抽出。P1 は不足の特定、収集元検索、出典比較、人による確認、AI の操作手順、出典付き JSON / Markdown 出力。すべての物性値を埋める必要はない。
 - **後続**: Excel、追加 API、LLM による構造化抽出、グラフ数値化、可視化、モデル同定、MCP/RAG。未実装のコマンドは現在の CLI からは利用できない。

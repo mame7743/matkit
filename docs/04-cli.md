@@ -156,6 +156,43 @@ Qt デスクトップ GUI（**推奨**）を起動する。読み取り専用の
 PySide6 が無い場合は終了コード 6 と導入方法（`uv sync --extra qt`）を返す。
 データ操作は `matkit.workspace.Workspace` を経由する。
 
+### `matkit run start --profile ID [options]`
+
+調査プロファイル（`studies/<id>/profile.json`）から **Run** を作り、内蔵エージェント
+（`scripted`・LLM なし）で実行する。計画・行動・観測・結果は
+`runs/<run_id>/{run.json,events.jsonl,report.json,report.md}` に残る。
+
+| オプション | 説明 |
+| --- | --- |
+| `--profile` | プロファイル ID（`matkit qt` の調査設定で作る） |
+| `--network` | `deny`（既定。ネットワークを使わない）/ `adopted-only`（宣言済みの収集元だけ） |
+| `--budget-fetches` | 取得の上限回数（既定 0）。`adopted-only` でも上限に達すると `budget_exhausted` で拒否 |
+| `--run-id` | Run ID（省略時は日時＋プロファイル名） |
+
+実行するステップ（固定・決定論）:
+
+1. `s1` 収集元と保存済み文書を確認
+2. `s2` 原本から抽出（文書が無い場合だけ）
+3. `s3` 相関式の評価（要求に温度があり、未評価の式がある場合だけ）
+4. `s4` 正規化（`unit`）
+5. `s5` 検査
+6. `s6` 要求物性ごとの件数を数え、`report.json` / `report.md` を書く
+
+**Coverage（未取得／検証済み／採用済み）は判定しない。** `s6` は件数のみを出し、
+`coverage_states: null` と制限書きを併記する。不足は成果として返す（終了コード 0）。
+
+終了コード: 0 = 完了 / 3 = 入力の誤り（未知プロファイル・原本も文書も無い・文書が読めない）/
+4 = ネットワーク方針で拒否 / 5 = 抽出の失敗 / 6 = `unit` の問題。
+
+### `matkit run status RUN_ID [--json]`
+
+Run の状態・ステップ・アクションを表示する。`--json` は `data.recomputed_status`
+（イベントから再計算した状態）も返す。`run.json` と一致しない場合は監査上の異常。
+
+### `matkit run list [--json]` / `matkit run events RUN_ID [--json]`
+
+Run の一覧（新しい順）と、追記のみのイベントログ（`seq` は 1 から連番）。
+
 ### `matkit catalog [--json/--text]`
 
 同梱カタログ（材料 → 取得先 URL）をそのまま出力する。

@@ -16,6 +16,9 @@ from typing import Any, NoReturn
 import typer
 
 from matkit import __version__
+from matkit.agent import list_runs, load_run, recompute_status
+from matkit.agent.run import RunEngine
+from matkit.agent.scripted import run as run_scripted
 from matkit.config import (
     Settings,
     adopted_source_ids,
@@ -35,8 +38,12 @@ from matkit.documents import (
     save_document,
 )
 from matkit.errors import (
+    EXIT_DATA,
+    EXIT_EXTRACT,
     EXIT_INVALID,
     EXIT_OK,
+    EXIT_SOURCE,
+    EXIT_TOOL,
     EXIT_USAGE,
     DataError,
     MatkitError,
@@ -804,6 +811,201 @@ def qt_command(
 
     code = run(settings, paths)
     raise typer.Exit(code)
+
+
+run_app = typer.Typer(add_completion=False, help="エージェント実行（Run）の開始・確認")
+app.add_typer(run_app, name="run")
+
+
+@run_app.command("start")
+def run_start(
+    profile: str = typer.Option(
+        ..., "--profile", help="調査プロファイル ID（matkit qt の調査設定）"
+    ),
+    network: str = typer.Option(
+        "deny",
+        "--network",
+        help="deny（ネットワークを使わない） / adopted-only（宣言済みの収集元だけ）",
+    ),
+    budget_fetches: int = typer.Option(0, "--budget-fetches", help="取得の上限回数"),
+    run_id: str | None = typer.Option(None, "--run-id", help="Run ID（省略時は日時から生成）"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """調査プロファイルから Run を作り、内蔵エージェントで実行する。"""
+    try:
+        if network not in {"deny", "adopted-only"}:
+            raise UsageError(
+                f"unknown network policy: {network}",
+                hint="--network deny か --network adopted-only",
+            )
+        settings = _settings(store)
+        engine = RunEngine.create(
+            settings,
+            profile_id=profile,
+            network="deny" if network == "deny" else "adopted_only",
+            budget_fetches=budget_fetches,
+            run_id=run_id,
+        )
+        run_scripted(engine)
+        run = engine.run
+    except MatkitError as exc:
+        _die("run start", exc, json_out)
+
+    payload = {
+        "run": run.summary(),
+        "events": len(engine.events()),
+        "report": run.artifacts.get("json"),
+    }
+    if json_out:
+        _print_json(
+            _envelope(
+                "run start",
+                payload,
+                warnings=[{"code": "run_failed", "message": run.error["message"]}]
+                if run.status == "failed" and run.error
+                else [],
+            )
+        )
+    else:
+        typer.echo(_render_run(run))
+        if run.artifacts.get("json"):
+            typer.echo(f"report     : {run.artifacts['json']}")
+    raise typer.Exit(_run_exit_code(run))
+
+
+@run_app.command("status")
+def run_status(
+    run_id: str = typer.Argument(..., help="Run ID"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """Run の状態とステップを表示する。"""
+    try:
+        settings = _settings(store)
+        run = load_run(settings, run_id)
+        engine = RunEngine.load(settings, run_id)
+        events = engine.events()
+    except MatkitError as exc:
+        _die("run status", exc, json_out)
+
+    if json_out:
+        _print_json(
+            _envelope(
+                "run status",
+                {
+                    "run": run.summary(),
+                    "recomputed_status": recompute_status(events),
+                    "events": len(events),
+                },
+            )
+        )
+    else:
+        typer.echo(_render_run(run))
+        typer.echo(
+            f"steps      : {len(run.steps)} / actions: {len(run.actions)} / events: {len(events)}"
+        )
+    raise typer.Exit(EXIT_OK)
+
+
+@run_app.command("list")
+def run_list(json_out: bool = JSON_OPTION, store: str | None = STORE_OPTION) -> None:
+    """保存済みの Run を新しい順に表示する。"""
+    try:
+        settings = _settings(store)
+        runs = list_runs(settings)
+    except MatkitError as exc:
+        _die("run list", exc, json_out)
+    if json_out:
+        _print_json(
+            _envelope(
+                "run list",
+                {
+                    "runs": [
+                        {
+                            "run_id": run.run_id,
+                            "status": run.status,
+                            "profile_id": run.goal.profile_id,
+                            "created_at": run.created_at.isoformat(),
+                        }
+                        for run in runs
+                    ]
+                },
+            )
+        )
+    else:
+        for run in runs:
+            typer.echo(
+                f"{run.created_at.isoformat()}  {run.status:<10}  "
+                f"{run.run_id}  ({run.goal.profile_id})"
+            )
+        if not runs:
+            typer.echo("Run はまだ無い（matkit run start --profile <id>）")
+    raise typer.Exit(EXIT_OK)
+
+
+@run_app.command("events")
+def run_events(
+    run_id: str = typer.Argument(..., help="Run ID"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """イベント（追記ログ）を表示する。"""
+    try:
+        settings = _settings(store)
+        engine = RunEngine.load(settings, run_id)
+        events = engine.events()
+    except MatkitError as exc:
+        _die("run events", exc, json_out)
+    if json_out:
+        _print_json(_envelope("run events", {"events": events}))
+    else:
+        for event in events:
+            data = event.get("data") or {}
+            extra = data.get("tool") or data.get("step") or data.get("status") or ""
+            typer.echo(f"{event['seq']:>3}  {event['at']}  {event['type']:<18} {extra}")
+    raise typer.Exit(EXIT_OK)
+
+
+def _render_run(run) -> str:
+    lines = [
+        f"run        : {run.run_id}",
+        f"status     : {run.status}",
+        f"profile    : {run.goal.profile_id} (revision {run.goal.profile_revision})",
+        f"material   : {run.goal.material_key or '—'}",
+        f"network    : {run.goal.policy.network} / fetches {run.goal.policy.budget.fetches}",
+        f"agent      : {run.agent.name} ({run.agent.kind})",
+    ]
+    for step in run.steps:
+        lines.append(f"  [{step.status:<10}] {step.id} {step.title}")
+        if step.detail:
+            lines.append(f"               {step.detail}")
+    for action in run.actions:
+        if action.status != "succeeded":
+            error = action.error or {}
+            lines.append(
+                f"  ! {action.id} {action.tool}: {error.get('code')} {error.get('message')}"
+            )
+    return "\n".join(lines)
+
+
+def _run_exit_code(run) -> int:
+    if run.status == "succeeded":
+        return EXIT_OK
+    if run.status == "awaiting_human":
+        return EXIT_OK
+    code = (run.error or {}).get("code") or ""
+    mapping = {
+        "extract_failed": EXIT_EXTRACT,
+        "no_input": EXIT_DATA,
+        "normalize_failed": EXIT_TOOL,
+        "unit_unavailable": EXIT_TOOL,
+        "check_failed": EXIT_TOOL,
+        "unreadable_documents": EXIT_DATA,
+        "network_denied": EXIT_SOURCE,
+        "budget_exhausted": EXIT_SOURCE,
+    }
+    return mapping.get(code, 3)
 
 
 @app.command("schema")

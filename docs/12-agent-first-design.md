@@ -210,11 +210,25 @@ matkit run export <run_id> --format json|markdown
 
 | 段階 | 作業 | 受け入れ条件 |
 | --- | --- | --- |
-| **A0 実行基盤** | `runs/` ストア、Run/Event モデル、ツール登録（分類・ポリシー）、`scripted` エージェント、`matkit run start/status` | 保存済み fixture だけで「目標→計画→（オフライン）抽出→正規化→検査→不足 3 件の報告案」まで完走。ネットワークなし・LLM なし。events.jsonl から状態を再計算できる |
+| **A0 実行基盤（実装済み）** | `runs/` ストア、Run/Event モデル、ツール登録（分類・ポリシー）、`scripted` エージェント、`matkit run start/status/list/events` | 保存済み fixture だけで「目標→計画→（オフライン）抽出→評価→正規化→検査→報告案」まで完走。ネットワークなし・LLM なし。events.jsonl から状態を再計算できる |
 | **A1 Run UI** | Qt を Run 画面中心へ（目標バー・計画・ログ・根拠・承認インボックス）。既存の閲覧は右ペインへ | 銅の Run を開始→停止→再開→承認→完了まで GUI で操作。値カードから根拠へ 1 操作。900px で崩れない |
 | **A2 証拠と判断** | Coverage / Compare の算定（P1a）をツール化して UI に統合、人の判断記録（P1b） | 不足理由が Run の報告に載る。採用は人の操作だけで記録され、内容変更で失効する |
 | **A3 外部エージェント** | `run next/apply` の JSON 契約、Agent Skill の更新、契約テスト | 外部エージェントが CLI だけで Run を進め、GUI で経過と承認が見える |
 | **A4 LLM（任意）** | LLM アダプタ、送信許可 UI、監査ログ、モデル設定 | 承認した範囲だけ送信。値は Observation 由来のみ。無効化しても A0–A3 が動く |
+
+### A0 の実装メモ（2026-12-05）
+
+`src/matkit/agent/` に置いた。`python -m matkit.demo --out .demo` →
+`matkit run start --profile copper-study --store .demo` で、保存済み文書を使う Run が
+`succeeded` になる（`s2`〜`s5` は「既にあるので skip」と理由を残す）。原本だけのストアでは
+抽出→評価→正規化→検査まで進み、`report.json` に要求物性ごとの件数が出る。
+
+| 制約（A0 の範囲） | 内容 |
+| --- | --- |
+| 承認 | `export`（G3）と人の判断（G4）は未実装。ネットワークは `deny` 既定、`adopted-only` でも予算で止まる |
+| 取得 | `fetch` ツールは宣言済み収集元のみ。A0 のテストはネットワークを使わない |
+| 数え方 | `library.summary` は件数のみ。**Coverage の状態機械は A2**。`coverage_states: null` を明示 |
+| 再開 | `paused` / `awaiting_human` の再開、`run next/apply`（A3）、GUI（A1）は未実装 |
 
 A0–A1 を今回の中心とする。既存の閲覧 UI（[10](10-gui-design.md)、`matkit qt`）は削除せず、
 A1 で右ペイン／ダイアログへ移す。段階の途中でも `matkit qt` は動く状態を保つ。

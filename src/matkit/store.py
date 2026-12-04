@@ -307,6 +307,20 @@ class Store:
         atomic_write_text(path, dump_json(parsed.model_dump(mode="json")))
         return path
 
+    # --- Run（エージェント実行） ---
+    @property
+    def runs_dir(self) -> Path:
+        return self.root / "runs"
+
+    def run_dir(self, run_id: str) -> Path:
+        return self.runs_dir / slugify(run_id)
+
+    def run_path(self, run_id: str) -> Path:
+        return self.run_dir(run_id) / "run.json"
+
+    def events_path(self, run_id: str) -> Path:
+        return self.run_dir(run_id) / "events.jsonl"
+
     # --- 調査プロファイル ---
     @property
     def studies_dir(self) -> Path:
