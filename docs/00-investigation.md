@@ -103,8 +103,9 @@ matkit が行うのは「表記の書き換え」（`/K` → `1/K`、`×10⁻⁶
 | 手元の CSV / HTML | **採用**（テストと再処理の土台） | ネットワーク不要、ライセンスは利用者が明示 |
 | 任意 URL（利用者指定） | **採用**（ライセンスは unknown） | 利用者が明示した場合のみ。robots.txt を尊重 |
 | NIST TRC 低温物性ページ | **採用**（P2 で実装） | robots.txt は 404（制限の宣言なし）。内容は**曲線フィット係数**なので、係数として保存し `matkit evaluate` で値を計算する |
-| NIMS MDR | 保留 | robots.txt は概ね許可だが、データ毎にライセンスが異なり API 仕様の確認が未完 |
+| NIMS MDR | 不採用（物性値ソースとして） | 銅のバルク物性が無い。規約第3条が「教育又は研究開発目的の個人に限り」。504 が 2 割 |
 | Wikidata | 保留 | CC0 で魅力的だが、単位が QID で与えられ、同一物性に矛盾する複数値がある |
+| Materials Project | 採用候補 | 常温弾性率を計算値で返す。API キー必須（401）。実レスポンス未検証 |
 | MatWeb | **不採用** | robots.txt が `User-agent: * / Disallow: /` |
 | MakeItFrom / Engineering ToolBox | **不採用** | 利用条件を確認できていない（推測で使わない） |
 
@@ -127,9 +128,11 @@ matkit が行うのは「表記の書き換え」（`/K` → `1/K`、`×10⁻⁶
 
 ## 4. 未確認・未決定事項
 
-1. **`matkit fetch --source aist`（プロンプトの例）**: AIST のどのデータベースを指すか
-   特定できなかった。公開 API・利用条件を確認できるまで、`aist` という source id は
-   実装しない（存在しない収集元を装わない）。カタログには銅の AIST リンクを登録しない。
+1. ~~`matkit fetch --source aist`~~: **決着（P2）**。AIST の `tpds.db.aist.go.jp` /
+   `sdbs.db.aist.go.jp` は TCP 443 でタイムアウトし、robots.txt・規約・API を
+   一切観測できなかった。`www.aist.go.jp` は到達できるが、公開 API 付きの材料 DB は
+   特定できず。よって `aist` は実装しない（`sources.json` に `status: rejected` と
+   根拠を記録）。TPDS に到達できる環境で規約を確認できたら再評価する。
 2. `unit` のバージョン表記（`--version` が無い）。matkit は `unit properties --json` の
    内容のハッシュを「能力の指紋」として記録している。バージョン番号が入れば置き換える。
 3. PDF 抽出（`pdfplumber`）の採否と、スキャン PDF の扱い。

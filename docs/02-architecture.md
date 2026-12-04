@@ -97,6 +97,9 @@ tests/                  fixtures/raw の保存済み原本だけで動く
 1. `sources/<new>.py` に `Source` を実装（`fetch` は必須、`search` は任意）。
 2. `sources/__init__.py` の `_REGISTRY` に登録。
 3. `data/sources.json` に**ライセンス・利用条件・アクセス方針・対象範囲**を宣言。
+   `status`（`adopted` / `candidate` / `rejected`）と `decision`（判定・理由・根拠 URL・
+   日付・要件）を必ず書く。アダプターが無い宣言は「採用していない」記録として機能し、
+   `fetch` / `search` は理由を添えて失敗する（未確認の収集元へアクセスしない）。
 4. `data/catalog.json` に材料と URL を登録（`verified` を付ける）。
 
 `Source` の責務は「取得」だけ。パースは `extract/` に置く。これにより、

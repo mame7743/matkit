@@ -83,20 +83,74 @@
 `--source file` で利用者が持ち込む形を先に成立させ、PDF 抽出（Phase 3）と
 利用条件の記録方法を決めてから自動取得を検討する。
 
-## 3. 不採用
+## 3. 採用候補と不採用の判定（P2 で実測）
+
+判定は `src/matkit/data/sources.json` の `status` と `decision`（理由・根拠 URL・日付）に
+機械可読で残している。`matkit sources` はこれを表示し、**採用していない収集元の
+`fetch` / `search` はその理由を添えて失敗する**（ネットワークには出ない）。
+
+### materials_project — Materials Project（採用候補）
+
+| 項目 | 内容 |
+| --- | --- |
+| 取得方法 | `GET https://api.materialsproject.org/materials/summary/?formula=Cu&_fields=…`（`X-API-KEY` 必須） |
+| 実測 | `/openapi.json` 200（v0.88.3、`security: ApiKeyAuth`）。データ本体は **401** `No API key found in request` |
+| ライセンス | CC BY 4.0 / CC BY-NC 4.0（レスポンスの `license` で区別、クエリ `license=BY-C|BY-NC|All`） |
+| 値の種類 | **第一原理計算値**（測定値ではない）。`density` g/cm³、`bulk_modulus`/`shear_modulus` GPa |
+| 判定 | 採用候補。`MATKIT_MP_API_KEY` がある環境でのみ有効化する。**実レスポンスは未検証**（キーが無いため） |
+
+銅の常温弾性率が現在の収集元に無いため、価値は高い。実装するときの条件:
+
+1. キー未設定なら `fetch` を明示エラーにする（黙って別の収集元に落とさない）。
+2. 計算値であることを `derivation` / `conditions` に残し、Wikipedia の測定値と
+   `conflicting_values` で誤検知しないようにする（`applicability.basis` で区別）。
+3. NC ライセンスのデータは `redistribution: restricted` として記録し、再配布しない。
+
+### nims_mdr — NIMS Materials Data Repository（不採用：物性値ソースとして）
+
+| 項目 | 内容 |
+| --- | --- |
+| robots.txt | `/contacts/` `/dashboard/` `/links/` `/users/` のみ拒否。`/catalog` `/downloads` `/files` は**コメントアウト**（許可） |
+| API | `GET /api/v1/datasets?q=copper` 200（JSON:API、20 件/ページ、`total 159`）。`q` 以外のパラメータは無視される |
+| OAI-PMH | `/oai`（`/catalog/oai` は **404**）。全件 `ListIdentifiers` は **504**、`from/until` で分割すれば 200 |
+| 銅のデータ | **バルク物性は無い**（XAFS スペクトル、格子熱伝導率計算、誘電関数のみ） |
+| ライセンス | データセット単位（`rights[].identifier` で CC0 / CC BY 4.0 / InC を実測） |
+| 利用規約 | 第3条「**教育又は研究開発目的で利用する個人に限り**」提供。第5条「Right Statement に従い出典明示」 |
+| 安定性 | 30 リクエスト中 6 回が 504 |
+| 判定 | **不採用**（物性値ソースとして）。メタデータ（DOI・ライセンス・md5）専用なら別途判断。用途ゲートが必須 |
+
+### aist_tpds — AIST（不採用：検証不能）
+
+- `www.aist.go.jp` は 200。しかし `tpds.db.aist.go.jp` / `sdbs.db.aist.go.jp` は
+  **TCP 443 でタイムアウト**（Azure Japan East の IP）。
+- robots.txt・利用規約・API 仕様のいずれも観測できないため、「AIST に公開 API がある」とは言えない。
+- プロンプトの例にあった `matkit fetch --source aist` は**実装しない**（未確認の収集元を装わない）。
+  TPDS-web に到達でき、規約を確認できた時点で再評価する。
+
+### その他（実測に基づく不採用）
+
+| 収集元 | 判定と根拠 |
+| --- | --- |
+| AFLOW (AFLUX) | ライセンス文が無い。`elastic_tensor_voigt` 等は HTTP 200 で `DB Fail!null`。取得できるのは計算密度のみ |
+| OQMD (OPTIMADE) | 200 だが返るのは結晶構造のみ（密度・弾性・熱物性なし） |
+| JARVIS (NIST) | robots.txt は許可だが `/optimade/v1/info`・`/jarvisdft/api/` が 404。取得経路を確認できず |
+| 銅合金メーカー PDF | 自動取得を明示許諾するサイトは無い。JX金属は著作権留保を明記。`--source file` で利用者が持ち込む |
+
+## 4. 不採用
 
 | 収集元 | 理由（確認した事実） |
 | --- | --- |
-| MatWeb (`www.matweb.com`) | robots.txt が `User-agent: *` に対して `Disallow: /`。`Content-Signal: search=yes, ai-train=no, use=reference` | 
+| MatWeb (`www.matweb.com`) | robots.txt が `User-agent: *` に対して `Disallow: /`。`Content-Signal: search=yes, ai-train=no, use=reference`。`sources.json` に `status: rejected` として判定理由付きで宣言 | 
 | MakeItFrom (`www.makeitfrom.com`) | robots.txt が 404 で実質無制限だが、利用条件を確認できていない（商用データベース）。確認まで使わない |
 | Engineering ToolBox ほか | 同上（利用条件未確認） |
 
 robots.txt に拒否が書かれていなくても、**利用条件を確認できなければ採用しない**。
 `data/catalog.json` に URL を登録しないことで、matkit からは到達できなくなる。
 
-## 4. 収集元を追加する手順
+## 5. 収集元を追加する手順
 
 1. ライセンス・利用条件・robots.txt・レート制限を確認する（この文書に追記する）。
+   確認できた事実（HTTP ステータス・引用）を残し、確認できないものは採用しない。
 2. `src/matkit/data/sources.json` に宣言を追加する。
 
 ```json
@@ -124,6 +178,9 @@ robots.txt に拒否が書かれていなくても、**利用条件を確認で�
 ```
 
 3. `src/matkit/sources/example.py` に `Source` を実装し `_REGISTRY` へ登録。
+   `status` を `adopted` にし、`decision`（判定・理由・根拠 URL・日付）を書く。
+   採用しない場合は `status: rejected`/`candidate` と `decision` だけを宣言する
+   （アダプターは作らない。`fetch` は理由付きで失敗する）。
 4. `src/matkit/data/catalog.json` に材料と取得先を追加（`verified: true` は
    実際に取得・抽出を確認したものだけ）。
 5. `tests/fixtures/raw/` に原本を保存し、`tests/fixtures/raw/README.md` に
