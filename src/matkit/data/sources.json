@@ -24,7 +24,8 @@
           "実測した robots.txt は取得時に store に保存し、判定結果を RawRecord に残す。"
         ]
       },
-      "coverage": "元素・合金記事の infobox（密度・融点・線膨張率・熱伝導率・ポアソン比など）"
+      "coverage": "元素・合金記事の infobox（密度・融点・線膨張率・熱伝導率・ポアソン比など）",
+      "status": "adopted"
     },
     {
       "id": "nist_trc",
@@ -48,7 +49,8 @@
           "ページは曲線フィット係数（4–300 K など）を与えるもので、物性値そのものではない。評価は matkit evaluate で行う。"
         ]
       },
-      "coverage": "低温〜常温の固体物性（熱伝導率・比熱・線膨張・ヤング率）の曲線フィット係数"
+      "coverage": "低温〜常温の固体物性（熱伝導率・比熱・線膨張・ヤング率）の曲線フィット係数",
+      "status": "adopted"
     },
     {
       "id": "url",
@@ -72,7 +74,8 @@
           "利用者の明示指定でも、アクセス頻度は 1 ホストあたり 2 秒以上あける。"
         ]
       },
-      "coverage": "利用者が指定した HTML / CSV（ライセンスは利用者が明示する）"
+      "coverage": "利用者が指定した HTML / CSV（ライセンスは利用者が明示する）",
+      "status": "adopted"
     },
     {
       "id": "file",
@@ -95,7 +98,304 @@
           "ネットワークを使わない。収集元の規約確認は利用者の責任範囲。"
         ]
       },
-      "coverage": "CSV / HTML テーブル / 保存済み原本の再処理"
+      "coverage": "CSV / HTML テーブル / 保存済み原本の再処理",
+      "status": "adopted"
+    },
+    {
+      "requires_network": true,
+      "license": {
+        "id": "CC-BY-4.0|CC-BY-NC-4.0",
+        "url": "https://materialsproject.org/about/terms",
+        "attribution": "Materials Project (LBNL)",
+        "redistribution": "restricted",
+        "notes": "レスポンスの license フィールドで CC BY 4.0 と CC BY-NC 4.0 を区別する。NC のデータは非商用に限る。"
+      },
+      "terms_url": "https://materialsproject.org/about/terms",
+      "access": {
+        "min_interval_s": 2.0,
+        "user_agent": "matkit/{version} (+https://github.com/mame7743/matkit)",
+        "notes": [
+          "API キーが必須（X-API-KEY）。未設定なら fetch は実行しない。",
+          "GET /materials/summary/?formula=Cu&_fields=... が候補。_page/_per_page でページング。",
+          "density は g/cm3、bulk/shear_modulus は GPa（openapi.json の description）"
+        ]
+      },
+      "id": "materials_project",
+      "name": "Materials Project",
+      "kind": "api",
+      "homepage": "https://materialsproject.org/",
+      "status": "candidate",
+      "coverage": "第一原理計算による密度・体積弾性率・せん断弾性率・ポアソン比（Cu など）",
+      "decision": {
+        "date": "2026-12-05",
+        "verdict": "条件付き採用候補（API キーとライセンスの扱いが前提）",
+        "reasons": [
+          "銅の常温弾性率が現在の収集元に無く、この穴を埋められる唯一の実測確認済み候補",
+          "キーが無いと応答を取得できない（実測: 401 No API key found in request）ため、実レスポンスは未検証",
+          "値は第一原理計算であり測定値ではない。derivation/condition で区別する必要がある"
+        ],
+        "evidence": [
+          "https://api.materialsproject.org/openapi.json (200, v0.88.3, security: ApiKeyAuth)",
+          "https://api.materialsproject.org/materials/summary/?formula=Cu (401)"
+        ]
+      },
+      "requirements": {
+        "env": [
+          "MATKIT_MP_API_KEY"
+        ],
+        "purpose_gate": false
+      }
+    },
+    {
+      "requires_network": true,
+      "license": {
+        "id": "per-dataset",
+        "url": "https://mdr.nims.go.jp/page/terms_of_use",
+        "attribution": "NIMS MDR",
+        "redistribution": "unknown",
+        "notes": "rights[].identifier がデータセット単位（CC0 / CC BY 4.0 / InC を実測）。規約第5条で出典明示が必須。"
+      },
+      "terms_url": "https://mdr.nims.go.jp/page/terms_of_use",
+      "access": {
+        "min_interval_s": 5.0,
+        "user_agent": "matkit/{version} (+https://github.com/mame7743/matkit)",
+        "notes": [
+          "robots.txt は /contacts/ /dashboard/ /links/ /users/ のみ拒否（/catalog /downloads /files はコメントアウト）",
+          "API: GET /api/v1/datasets?q=… （JSON:API, 20 件/ページ）。q 以外のパラメータは無視される",
+          "OAI-PMH は /oai。全件 ListIdentifiers は 504、from/until で分割が必要",
+          "約 2 割のリクエストが 504（Azure Application Gateway）"
+        ]
+      },
+      "id": "nims_mdr",
+      "name": "NIMS Materials Data Repository (MDR)",
+      "kind": "api",
+      "homepage": "https://mdr.nims.go.jp/",
+      "status": "rejected",
+      "coverage": "データセットのメタデータ（DOI・ライセンス・ファイル md5）。銅のバルク物性値は無い",
+      "decision": {
+        "date": "2026-12-05",
+        "verdict": "不採用（物性値ソースとして。メタデータ用途なら別途判断）",
+        "reasons": [
+          "銅のバルク物性（密度・熱伝導率・弾性率）を持つデータセットが無い（XAFS スペクトル・格子熱伝導率計算・誘電関数のみ）",
+          "規約第3条が「教育又は研究開発目的で利用する個人に限り」提供としており、用途ゲートが必須",
+          "インフラが不安定（30 リクエスト中 6 回が 504）"
+        ],
+        "evidence": [
+          "https://mdr.nims.go.jp/api/v1/datasets?q=copper (200, total 159)",
+          "https://mdr.nims.go.jp/catalog?q=copper (410 Gone)",
+          "https://dice.nims.go.jp/services/MDR/MDR_Terms_JP.pdf (第3条)"
+        ]
+      },
+      "requirements": {
+        "env": [],
+        "purpose_gate": true
+      }
+    },
+    {
+      "requires_network": true,
+      "license": {
+        "id": "unknown",
+        "url": null,
+        "attribution": null,
+        "redistribution": "unknown",
+        "notes": null
+      },
+      "terms_url": null,
+      "access": {
+        "min_interval_s": 0.0,
+        "user_agent": "",
+        "notes": []
+      },
+      "id": "aist_tpds",
+      "name": "AIST 分散型熱物性データベース (TPDS-web)",
+      "kind": "api",
+      "homepage": "https://tpds.db.aist.go.jp/",
+      "status": "rejected",
+      "coverage": "未確認（到達できない）",
+      "decision": {
+        "date": "2026-12-05",
+        "verdict": "不採用（検証不能）",
+        "reasons": [
+          "tpds.db.aist.go.jp / sdbs.db.aist.go.jp が TCP 443 でタイムアウト（www.aist.go.jp は 200）",
+          "robots.txt・利用規約・API 仕様のいずれも観測できない",
+          "「AIST 材料データベース」という公開 API 付き DB を特定できなかった"
+        ],
+        "evidence": [
+          "https://www.aist.go.jp/aist_j/researcher/repository/ (200)",
+          "https://tpds.db.aist.go.jp/robots.txt (timeout)"
+        ]
+      }
+    },
+    {
+      "requires_network": true,
+      "license": {
+        "id": "unknown",
+        "url": null,
+        "attribution": null,
+        "redistribution": "unknown",
+        "notes": null
+      },
+      "terms_url": null,
+      "access": {
+        "min_interval_s": 0.0,
+        "user_agent": "",
+        "notes": []
+      },
+      "id": "aflow",
+      "name": "AFLOW (AFLUX API)",
+      "kind": "api",
+      "homepage": "https://aflow.org/",
+      "status": "rejected",
+      "coverage": "計算密度（弾性テンソルは取得できず）",
+      "decision": {
+        "date": "2026-12-05",
+        "verdict": "不採用（ライセンス不明・弾性が取得できない）",
+        "reasons": [
+          "ライセンス文が documentation に無い（copyright 表記のみ）",
+          "elastic_tensor_voigt / bulk_modulus は HTTP 200 で 'DB Fail!null' を返す",
+          "取得できるのは計算密度のみで、測定値との混同リスクがある"
+        ],
+        "evidence": [
+          "https://aflow.org/API/aflux/?species(Cu),nspecies(1),density,$paging(1) (200)",
+          "https://aflow.org/documentation/"
+        ]
+      }
+    },
+    {
+      "requires_network": true,
+      "license": {
+        "id": "unknown",
+        "url": null,
+        "attribution": null,
+        "redistribution": "unknown",
+        "notes": null
+      },
+      "terms_url": null,
+      "access": {
+        "min_interval_s": 0.0,
+        "user_agent": "",
+        "notes": []
+      },
+      "id": "oqmd",
+      "name": "OQMD (OPTIMADE)",
+      "kind": "api",
+      "homepage": "https://oqmd.org/",
+      "status": "rejected",
+      "coverage": "結晶構造のみ（密度・熱物性・弾性は無し）",
+      "decision": {
+        "date": "2026-12-05",
+        "verdict": "不採用（物性値が無い）",
+        "reasons": [
+          "OPTIMADE /structures は 200 だが格子・座標のみを返す"
+        ],
+        "evidence": [
+          "https://oqmd.org/optimade/v1/info (200)",
+          "https://oqmd.org/optimade/v1/structures?filter=chemical_formula_reduced=\"Cu\" (200)"
+        ]
+      }
+    },
+    {
+      "requires_network": true,
+      "license": {
+        "id": "unknown",
+        "url": null,
+        "attribution": null,
+        "redistribution": "unknown",
+        "notes": null
+      },
+      "terms_url": null,
+      "access": {
+        "min_interval_s": 0.0,
+        "user_agent": "",
+        "notes": []
+      },
+      "id": "jarvis",
+      "name": "JARVIS (NIST)",
+      "kind": "api",
+      "homepage": "https://jarvis.nist.gov/",
+      "status": "rejected",
+      "coverage": "取得経路を確認できず",
+      "decision": {
+        "date": "2026-12-05",
+        "verdict": "不採用（取得経路が未確認）",
+        "reasons": [
+          "robots.txt は許可だが /optimade/v1/info と /jarvisdft/api/ が 404",
+          "figshare 経由の一括ダウンロード以外の経路を確認できていない"
+        ],
+        "evidence": [
+          "https://jarvis.nist.gov/robots.txt (200)",
+          "https://jarvis.nist.gov/optimade/v1/info (404)"
+        ]
+      }
+    },
+    {
+      "requires_network": true,
+      "license": {
+        "id": "unknown",
+        "url": null,
+        "attribution": null,
+        "redistribution": "unknown",
+        "notes": null
+      },
+      "terms_url": null,
+      "access": {
+        "min_interval_s": 0.0,
+        "user_agent": "",
+        "notes": []
+      },
+      "id": "vendor_pdf",
+      "name": "銅合金メーカーの技術資料 PDF",
+      "kind": "pdf",
+      "homepage": "https://www.jx-nmm.com/",
+      "status": "rejected",
+      "coverage": "データシート PDF（自動取得の許諾なし）",
+      "decision": {
+        "date": "2026-12-05",
+        "verdict": "不採用（明示許可が無い）",
+        "reasons": [
+          "自動取得を明示的に許諾しているメーカーは無い",
+          "JX金属は「著作権は当社に帰属」「無断の複製・転用は法律で禁止」と明記",
+          "三菱マテリアル・古河電工は robots.txt も利用条件ページも確認できず"
+        ],
+        "evidence": [
+          "https://www.jx-nmm.com/guide/ (著作権・商標など)",
+          "https://www.jx-nmm.com/robots.txt (200)"
+        ]
+      }
+    },
+    {
+      "requires_network": true,
+      "license": {
+        "id": "unknown",
+        "url": null,
+        "attribution": null,
+        "redistribution": "unknown",
+        "notes": null
+      },
+      "terms_url": null,
+      "access": {
+        "min_interval_s": 0.0,
+        "user_agent": "",
+        "notes": []
+      },
+      "id": "matweb",
+      "name": "MatWeb",
+      "kind": "html",
+      "homepage": "https://www.matweb.com/",
+      "status": "rejected",
+      "coverage": "—",
+      "decision": {
+        "date": "2026-12-05",
+        "verdict": "不採用（robots.txt が全面拒否）",
+        "reasons": [
+          "robots.txt が User-agent: * に対して Disallow: /",
+          "Content-Signal: search=yes, ai-train=no, use=reference"
+        ],
+        "evidence": [
+          "https://www.matweb.com/robots.txt (200)"
+        ]
+      }
     }
-  ]
+  ],
+  "note": "MVP の収集元。status: adopted=実装済み / candidate=採用候補（未実装） / rejected=不採用（理由と根拠を decision に残す）。利用条件を確認できないものは adopted にしない。"
 }

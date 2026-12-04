@@ -18,6 +18,7 @@ import typer
 from matkit import __version__
 from matkit.config import (
     Settings,
+    adopted_source_ids,
     catalog_materials,
     dump_bundled,
     material_links,
@@ -52,7 +53,14 @@ from matkit.models import (
 )
 from matkit.normalize import normalize_document
 from matkit.render import render_document, render_raw, render_search
-from matkit.sources import FetchOptions, SearchHit, all_sources, get_source, resolve_source_id
+from matkit.sources import (
+    FetchOptions,
+    SearchHit,
+    all_sources,
+    declared_sources,
+    get_source,
+    resolve_source_id,
+)
 from matkit.store import ext_for_content_type, ext_for_path, sha256_bytes
 from matkit.unit_cli import UnitBridge
 from matkit.validate import check_document
@@ -245,6 +253,7 @@ def sources_command(
     try:
         settings = _settings(store)
         sources = [source.describe() for source in all_sources(settings)]
+        declared = declared_sources()
         materials = [
             {
                 "key": material.get("key"),
@@ -255,7 +264,26 @@ def sources_command(
             for material in catalog_materials()
         ]
         if json_out:
-            _print_json(_envelope("sources", {"sources": sources, "materials": materials}))
+            _print_json(
+                _envelope(
+                    "sources",
+                    {
+                        "sources": sources,
+                        "declared": [
+                            {
+                                "id": definition.get("id"),
+                                "name": definition.get("name"),
+                                "status": definition.get("status", "adopted"),
+                                "coverage": definition.get("coverage"),
+                                "decision": definition.get("decision"),
+                                "requirements": definition.get("requirements"),
+                            }
+                            for definition in declared
+                        ],
+                        "materials": materials,
+                    },
+                )
+            )
             raise typer.Exit(EXIT_OK)
         for source in sources:
             network = "network" if source["requires_network"] else "offline"
@@ -265,6 +293,22 @@ def sources_command(
             typer.echo(f"{'':<10} cover: {source['coverage']}")
             for note in source["access"].get("notes", []):
                 typer.echo(f"{'':<10} note : {note}")
+        typer.echo("\nNot adopted (判定と根拠)")
+        for definition in declared:
+            status = definition.get("status", "adopted")
+            if status == "adopted":
+                continue
+            decision = definition.get("decision") or {}
+            typer.echo(f"{definition['id']:<16} {definition.get('name')}  [{status}]")
+            typer.echo(f"{'':<16} verdict: {decision.get('verdict')}")
+            for reason in decision.get("reasons", []):
+                typer.echo(f"{'':<16} reason : {reason}")
+            for evidence in decision.get("evidence", []):
+                typer.echo(f"{'':<16} proof  : {evidence}")
+            requirements = definition.get("requirements") or {}
+            if requirements.get("env"):
+                typer.echo(f"{'':<16} needs  : {', '.join(requirements['env'])}")
+
         typer.echo("\nCatalog")
         for material in materials:
             urls = ", ".join(str(link.get("url")) for link in material["links"])
@@ -285,7 +329,7 @@ def search_command(
     """材料データの収集先を検索する（宣言済みカタログの検索）。"""
     try:
         settings = _settings(store)
-        ids = source or sorted(source_definitions())
+        ids = source or adopted_source_ids()
         hits: list[SearchHit] = []
         for source_id in ids:
             adapter = get_source(source_id, settings)

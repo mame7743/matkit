@@ -201,3 +201,66 @@ def test_wikipedia_fetch_requires_a_catalogued_material(settings) -> None:
 def test_generic_url_source_requires_a_url(settings) -> None:
     with pytest.raises(UsageError):
         get_source("url", settings).fetch(FetchOptions())
+
+
+# --- 採用判定（status / decision）の機械可読化 ---
+
+
+def test_every_declaration_states_its_status() -> None:
+    for source_id, definition in source_definitions().items():
+        status = definition.get("status", "adopted")
+        assert status in {"adopted", "candidate", "rejected"}, source_id
+
+
+def test_non_adopted_sources_record_reasons_and_evidence() -> None:
+    for source_id, definition in source_definitions().items():
+        if definition.get("status", "adopted") == "adopted":
+            continue
+        decision = definition.get("decision") or {}
+        assert decision.get("verdict"), source_id
+        assert decision.get("reasons"), source_id
+        assert decision.get("evidence"), source_id
+        assert decision.get("date"), source_id
+
+
+def test_adopted_sources_have_adapters(settings) -> None:
+    from matkit.config import adopted_source_ids
+    from matkit.sources import available_source_ids
+
+    assert set(adopted_source_ids()) == set(available_source_ids())
+
+
+def test_candidate_source_declares_its_requirements() -> None:
+    definition = source_definitions()["materials_project"]
+    assert definition["status"] == "candidate"
+    assert definition["requirements"]["env"] == ["MATKIT_MP_API_KEY"]
+
+
+def test_rejected_source_cannot_be_fetched(settings) -> None:
+    for source_id in ("matweb", "aist_tpds", "vendor_pdf", "aflow"):
+        with pytest.raises(UsageError) as excinfo:
+            get_source(source_id, settings)
+        assert "not adopted" in excinfo.value.message
+
+
+def test_candidate_source_cannot_be_fetched(settings) -> None:
+    with pytest.raises(UsageError) as excinfo:
+        get_source("materials_project", settings)
+    assert "candidate" in excinfo.value.message
+
+
+def test_fetching_a_blocked_source_does_not_touch_the_network(settings, monkeypatch) -> None:
+    def boom(*args, **kwargs):
+        raise AssertionError("no network access is allowed for a blocked source")
+
+    monkeypatch.setattr(source_http, "polite_get", boom)
+    with pytest.raises(UsageError):
+        get_source("matweb", settings)
+
+
+def test_source_block_reason_is_none_for_adopted_sources() -> None:
+    from matkit.sources import source_block_reason
+
+    assert source_block_reason("wikipedia") is None
+    assert source_block_reason("nist_trc") is None
+    assert source_block_reason("matweb")

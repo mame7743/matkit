@@ -91,9 +91,22 @@ class Settings:
 
 
 def source_definitions() -> dict[str, dict[str, Any]]:
-    """source_id -> 収集元定義。"""
+    """source_id -> 収集元定義（実装済み・候補・不採用のすべてを含む）。"""
     sources = load_sources().get("sources", [])
     return {source["id"]: source for source in sources}
+
+
+def source_status(source: dict[str, Any]) -> str:
+    """``adopted`` / ``candidate`` / ``rejected``。既定は adopted（後方互換）。"""
+    return str(source.get("status", "adopted"))
+
+
+def adopted_source_ids() -> list[str]:
+    return sorted(
+        source_id
+        for source_id, source in source_definitions().items()
+        if source_status(source) == "adopted"
+    )
 
 
 def catalog_materials() -> list[dict[str, Any]]:

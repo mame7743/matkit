@@ -392,3 +392,39 @@ def test_nist_source_is_listed_with_its_license() -> None:
     assert "nist_trc" in sources
     assert sources["nist_trc"]["license"]["id"] == "public-domain-us-government"
     assert sources["nist_trc"]["requires_network"] is True
+
+
+def test_sources_reports_adoption_decisions() -> None:
+    result = run("sources", "--json")
+    payload = json.loads(result.stdout)["data"]
+    adopted = {source["id"] for source in payload["sources"]}
+    assert adopted == {"wikipedia", "nist_trc", "file", "url"}
+    declared = {item["id"]: item for item in payload["declared"]}
+    assert declared["matweb"]["status"] == "rejected"
+    assert declared["materials_project"]["status"] == "candidate"
+    assert declared["materials_project"]["requirements"]["env"] == ["MATKIT_MP_API_KEY"]
+    for item in payload["declared"]:
+        if item["status"] == "adopted":
+            continue
+        assert item["decision"]["reasons"] and item["decision"]["evidence"]
+
+
+def test_fetching_a_rejected_source_explains_why(tmp_path: Path) -> None:
+    result = run(
+        "fetch", "--source", "matweb", "--material", "Cu", "--json", store=tmp_path / "store"
+    )
+    assert result.exit_code == EXIT_USAGE
+    payload = json.loads(result.stdout)
+    assert payload["ok"] is False
+    assert "not adopted" in payload["errors"][0]["message"]
+
+
+def test_search_defaults_to_adopted_sources() -> None:
+    result = run("search", "Cu", "--json")
+    assert result.exit_code == EXIT_OK
+    ids = {hit["source_id"] for hit in json.loads(result.stdout)["data"]["hits"]}
+    assert ids <= {"wikipedia", "nist_trc", "file", "url"}
+
+    blocked = run("search", "Cu", "--source", "matweb", "--json")
+    assert blocked.exit_code == EXIT_USAGE
+    assert "not adopted" in json.loads(blocked.stdout)["errors"][0]["message"]

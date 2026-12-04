@@ -13,7 +13,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from matkit.config import Settings, material_links, resolve_material, source_definitions
+from matkit.config import (
+    Settings,
+    material_links,
+    resolve_material,
+    source_definitions,
+    source_status,
+)
 from matkit.errors import DataError, SourceError, UsageError
 from matkit.models import AccessPolicy, License, RawRequest, utc_now
 
@@ -92,6 +98,9 @@ class Source(ABC):
     def describe(self) -> dict[str, Any]:
         return {
             "id": self.id,
+            "status": source_status(self.definition),
+            "decision": self.definition.get("decision"),
+            "requirements": self.definition.get("requirements"),
             "name": self.label,
             "kind": self.definition.get("kind"),
             "homepage": self.definition.get("homepage"),
