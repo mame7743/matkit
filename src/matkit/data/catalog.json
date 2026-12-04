@@ -1,0 +1,27 @@
+{
+  "schema_version": "0.1.0",
+  "note": "MVP の検索・取得に使う材料カタログ。ここに無い材料・URL は推測せず『未収録』として扱う。",
+  "materials": [
+    {
+      "key": "copper",
+      "name": "Copper",
+      "aliases": ["copper", "cu", "純銅", "銅"],
+      "symbol": "Cu",
+      "class": "metal",
+      "grades": [],
+      "notes": [
+        "元素としての銅。圧延材・合金グレード（C10100 など）は MVP では扱わない。"
+      ],
+      "links": [
+        {
+          "source": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Copper",
+          "record": "Copper",
+          "kind": "html-article",
+          "note": "記事冒頭の infobox（Density / Melting point / Thermal expansion / Thermal conductivity / Poisson ratio）",
+          "verified": true
+        }
+      ]
+    }
+  ]
+}

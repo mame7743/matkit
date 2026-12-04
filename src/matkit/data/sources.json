@@ -1,0 +1,75 @@
+{
+  "schema_version": "0.1.0",
+  "sources": [
+    {
+      "id": "wikipedia",
+      "name": "Wikipedia (English)",
+      "kind": "html",
+      "homepage": "https://en.wikipedia.org/",
+      "requires_network": true,
+      "license": {
+        "id": "CC-BY-SA-4.0",
+        "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "attribution": "Wikipedia contributors",
+        "redistribution": "allowed-with-attribution",
+        "notes": "原文の再利用には出典表示と同一条件での共有が必要。matkit は原本を保存し、派生物に attribution を保持する。"
+      },
+      "terms_url": "https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use",
+      "access": {
+        "min_interval_s": 1.0,
+        "user_agent": "matkit/{version} (+https://github.com/mame7743/matkit; material-property research)",
+        "notes": [
+          "robots.txt: User-agent: * は /w/ と /api/ を Disallow、/wiki/ の通常記事は許可。matkit は記事 URL（/wiki/<title>）だけを使う。",
+          "Wikimedia の User-Agent 方針により連絡先を UA に含める。MATKIT_CONTACT でメールアドレスを追記できる。",
+          "実測した robots.txt は取得時に store に保存し、判定結果を RawRecord に残す。"
+        ]
+      },
+      "coverage": "元素・合金記事の infobox（密度・融点・線膨張率・熱伝導率・ポアソン比など）"
+    },
+    {
+      "id": "url",
+      "name": "Direct URL (user specified)",
+      "kind": "html+csv",
+      "homepage": "https://github.com/mame7743/matkit",
+      "requires_network": true,
+      "license": {
+        "id": "unknown",
+        "url": null,
+        "attribution": null,
+        "redistribution": "unknown",
+        "notes": "利用者が指定した URL。ライセンスは --license で明示する。未指定なら unknown として保存し、check が warning を出す。"
+      },
+      "terms_url": null,
+      "access": {
+        "min_interval_s": 2.0,
+        "user_agent": "matkit/{version} (+https://github.com/mame7743/matkit; material-property research)",
+        "notes": [
+          "robots.txt を取得して拒否されたら取得しない。",
+          "利用者の明示指定でも、アクセス頻度は 1 ホストあたり 2 秒以上あける。"
+        ]
+      },
+      "coverage": "利用者が指定した HTML / CSV（ライセンスは利用者が明示する）"
+    },
+    {
+      "id": "file",
+      "name": "Local file (user provided)",
+      "kind": "html+csv",
+      "homepage": "https://github.com/mame7743/matkit",
+      "requires_network": false,
+      "license": {
+        "id": "unknown",
+        "url": null,
+        "attribution": null,
+        "redistribution": "unknown",
+        "notes": "利用者が用意したファイル。matkit は --license と --source-url で出典を指定でき、未指定なら unknown として保存する（推測で埋めない）。"
+      },
+      "terms_url": null,
+      "access": {
+        "min_interval_s": 0.0,
+        "user_agent": "",
+        "notes": ["ネットワークを使わない。収集元の規約確認は利用者の責任範囲。"]
+      },
+      "coverage": "CSV / HTML テーブル / 保存済み原本の再処理"
+    }
+  ]
+}

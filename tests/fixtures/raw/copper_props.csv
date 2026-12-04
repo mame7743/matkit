@@ -1,0 +1,7 @@
+material,property,value,unit,condition,grade,notes
+Copper,density,8.96,g/cm^3,at 20 °C,,synthetic test row
+Copper,youngs_modulus,110-128,GPa,at 20 °C,,synthetic range
+Copper,poisson_ratio,0.34,,at 20 °C,,
+Copper,thermal_conductivity,401,W/(m*K),at 20 °C,,synthetic
+Copper,tensile_strength,220,MPa,at 20 °C,annealed,synthetic
+Copper,heat_of_fusion,13.26,kJ/mol,,,not a unit property key

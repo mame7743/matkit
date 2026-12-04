@@ -1,0 +1,292 @@
+{
+  "$defs": {
+    "AccessPolicy": {
+      "description": "取得時のアクセス方針と、その実行結果。",
+      "properties": {
+        "min_interval_s": {
+          "default": 0.0,
+          "title": "Min Interval S",
+          "type": "number"
+        },
+        "user_agent": {
+          "default": "",
+          "title": "User Agent",
+          "type": "string"
+        },
+        "robots_checked": {
+          "default": false,
+          "title": "Robots Checked",
+          "type": "boolean"
+        },
+        "robots_allowed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Robots Allowed"
+        },
+        "robots_rule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Robots Rule"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        }
+      },
+      "title": "AccessPolicy",
+      "type": "object"
+    },
+    "License": {
+      "description": "収集元のライセンス。不明な項目は推測せず unknown にする。",
+      "properties": {
+        "id": {
+          "default": "unknown",
+          "title": "Id",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "attribution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribution"
+        },
+        "redistribution": {
+          "default": "unknown",
+          "enum": [
+            "allowed",
+            "allowed-with-attribution",
+            "restricted",
+            "unknown"
+          ],
+          "title": "Redistribution",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        }
+      },
+      "title": "License",
+      "type": "object"
+    },
+    "RawRequest": {
+      "properties": {
+        "method": {
+          "default": "GET",
+          "title": "Method",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "user_agent": {
+          "default": "",
+          "title": "User Agent",
+          "type": "string"
+        },
+        "accept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accept"
+        }
+      },
+      "title": "RawRequest",
+      "type": "object"
+    }
+  },
+  "description": "Raw: 取得した原本そのもののメタデータ。",
+  "properties": {
+    "schema_version": {
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "raw_id": {
+      "title": "Raw Id",
+      "type": "string"
+    },
+    "sha256": {
+      "title": "Sha256",
+      "type": "string"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "byte_size": {
+      "title": "Byte Size",
+      "type": "integer"
+    },
+    "content_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Content Type"
+    },
+    "source_id": {
+      "title": "Source Id",
+      "type": "string"
+    },
+    "source_label": {
+      "title": "Source Label",
+      "type": "string"
+    },
+    "record": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Record"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Url"
+    },
+    "retrieved_at": {
+      "format": "date-time",
+      "title": "Retrieved At",
+      "type": "string"
+    },
+    "http_status": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Http Status"
+    },
+    "license": {
+      "$ref": "#/$defs/License"
+    },
+    "access": {
+      "$ref": "#/$defs/AccessPolicy"
+    },
+    "request": {
+      "$ref": "#/$defs/RawRequest"
+    },
+    "material_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Material Key"
+    },
+    "material_hint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Material Hint"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "raw_id",
+    "sha256",
+    "path",
+    "byte_size",
+    "source_id",
+    "source_label",
+    "retrieved_at"
+  ],
+  "title": "RawRecord",
+  "type": "object"
+}

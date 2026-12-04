@@ -1,0 +1,31 @@
+{
+  "schema_version": "0.1.0",
+  "note": "工学的な妥当性の目安。範囲外は warning（--strict で失敗扱い）とし、範囲内でも正しさを保証しない。SI 保存単位で評価する。",
+  "bounds": {
+    "density": {"min": 500.0, "max": 25000.0, "rationale": "固体金属・セラミックスの実用範囲（水 1000 kg/m^3 〜 タングステン 19300 kg/m^3）"},
+    "youngs_modulus": {"min": 1000000.0, "max": 1200000000000.0, "rationale": "ゴム 数 MPa 〜 ダイヤモンド 1.2 TPa"},
+    "shear_modulus": {"min": 100000.0, "max": 600000000000.0, "rationale": "ゴム〜ダイヤモンド"},
+    "bulk_modulus": {"min": 100000.0, "max": 500000000000.0, "rationale": "金属・セラミックスの範囲"},
+    "poisson_ratio": {"min": -1.0, "max": 0.5, "rationale": "等方線形弾性体の熱力学的上限は 0.5、補助材料で負値もあり得る"},
+    "yield_strength": {"min": 0.0, "max": 10000000000.0, "rationale": "0 以上、超高強度鋼でも 10 GPa 未満"},
+    "tensile_strength": {"min": 0.0, "max": 10000000000.0, "rationale": "0 以上、カーボンナノチューブ級を除く実用材料の上限"},
+    "proof_stress_0_2": {"min": 0.0, "max": 10000000000.0, "rationale": "降伏応力と同じ扱い"},
+    "thermal_expansion": {"min": -1e-05, "max": 0.001, "rationale": "負膨張材料 〜 高分子の 1e-3 /K"},
+    "specific_heat": {"min": 10.0, "max": 20000.0, "rationale": "重金属の低比熱 〜 水素・水の高比熱"},
+    "thermal_conductivity": {"min": 0.001, "max": 5000.0, "rationale": "断熱材 〜 ダイヤモンド 2200 W/(m*K)"},
+    "melting_point": {"min": 1.0, "max": 5000.0, "rationale": "絶対温度で 0 超、最高融点物質でも 4000 K 程度"},
+    "max_service_temperature": {"min": 1.0, "max": 5000.0, "rationale": "絶対温度で 0 超"}
+  },
+  "temperature_dependent": [
+    "youngs_modulus",
+    "shear_modulus",
+    "bulk_modulus",
+    "yield_strength",
+    "tensile_strength",
+    "proof_stress_0_2",
+    "thermal_expansion",
+    "specific_heat",
+    "thermal_conductivity",
+    "density"
+  ]
+}

@@ -1,0 +1,864 @@
+{
+  "$defs": {
+    "Condition": {
+      "description": "測定条件・適用条件。",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quantity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Condition",
+      "type": "object"
+    },
+    "DocumentReport": {
+      "description": "Validated: 文書全体の検証結果。",
+      "properties": {
+        "checked_at": {
+          "format": "date-time",
+          "title": "Checked At",
+          "type": "string"
+        },
+        "strict": {
+          "default": false,
+          "title": "Strict",
+          "type": "boolean"
+        },
+        "errors": {
+          "default": 0,
+          "title": "Errors",
+          "type": "integer"
+        },
+        "warnings": {
+          "default": 0,
+          "title": "Warnings",
+          "type": "integer"
+        },
+        "infos": {
+          "default": 0,
+          "title": "Infos",
+          "type": "integer"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/PropertyIssue"
+          },
+          "title": "Issues",
+          "type": "array"
+        }
+      },
+      "required": [
+        "checked_at"
+      ],
+      "title": "DocumentReport",
+      "type": "object"
+    },
+    "Generator": {
+      "properties": {
+        "name": {
+          "default": "matkit",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "schema_version": {
+          "default": "0.1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "title": "Generator",
+      "type": "object"
+    },
+    "License": {
+      "description": "収集元のライセンス。不明な項目は推測せず unknown にする。",
+      "properties": {
+        "id": {
+          "default": "unknown",
+          "title": "Id",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "attribution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribution"
+        },
+        "redistribution": {
+          "default": "unknown",
+          "enum": [
+            "allowed",
+            "allowed-with-attribution",
+            "restricted",
+            "unknown"
+          ],
+          "title": "Redistribution",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        }
+      },
+      "title": "License",
+      "type": "object"
+    },
+    "Locator": {
+      "description": "抽出箇所。原本のどこから取ったかを機械可読に残す。",
+      "properties": {
+        "kind": {
+          "enum": [
+            "html-infobox-row",
+            "html-table-cell",
+            "csv-row",
+            "json-pointer",
+            "pdf-page",
+            "filename",
+            "manual"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "detail": {
+          "additionalProperties": true,
+          "title": "Detail",
+          "type": "object"
+        },
+        "excerpt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Excerpt"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Locator",
+      "type": "object"
+    },
+    "MaterialInfo": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Symbol"
+        },
+        "grade": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grade"
+        },
+        "standard": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Standard"
+        },
+        "uns": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uns"
+        },
+        "form": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Form"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "MaterialInfo",
+      "type": "object"
+    },
+    "NormalizationError": {
+      "description": "`unit normalize` が拒否した理由（次元不一致・未知単位・構文など）。",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "request": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Request",
+          "type": "object"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "NormalizationError",
+      "type": "object"
+    },
+    "NormalizedValue": {
+      "description": "Normalized: `unit` が変換した後の値。変換前は Quantity 側に残る。",
+      "properties": {
+        "qualifier": {
+          "enum": [
+            "exact",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "approx",
+            "range"
+          ],
+          "title": "Qualifier",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "target_unit": {
+          "title": "Target Unit",
+          "type": "string"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolInfo"
+        },
+        "request": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Request",
+          "type": "object"
+        }
+      },
+      "required": [
+        "qualifier",
+        "values",
+        "unit",
+        "target_unit"
+      ],
+      "title": "NormalizedValue",
+      "type": "object"
+    },
+    "PropertyIssue": {
+      "properties": {
+        "severity": {
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hint"
+        }
+      },
+      "required": [
+        "severity",
+        "code",
+        "message"
+      ],
+      "title": "PropertyIssue",
+      "type": "object"
+    },
+    "PropertyRecord": {
+      "description": "1 つの物性値。抽出直後は status=extracted、正規化後に normalized が入る。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "property": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Property"
+        },
+        "name_raw": {
+          "title": "Name Raw",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Quantity"
+        },
+        "raw_text": {
+          "title": "Raw Text",
+          "type": "string"
+        },
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "title": "Conditions",
+          "type": "array"
+        },
+        "applicability": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Applicability",
+          "type": "object"
+        },
+        "status": {
+          "default": "extracted",
+          "enum": [
+            "extracted",
+            "normalized",
+            "validated"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "normalized": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NormalizedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "normalization_error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NormalizationError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "validation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ValidationResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name_raw",
+        "value",
+        "raw_text",
+        "provenance"
+      ],
+      "title": "PropertyRecord",
+      "type": "object"
+    },
+    "Provenance": {
+      "description": "出典と抽出の来歴。1 物性値につき 1 つ必須。",
+      "properties": {
+        "raw_id": {
+          "title": "Raw Id",
+          "type": "string"
+        },
+        "raw_sha256": {
+          "title": "Raw Sha256",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "record": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "license": {
+          "$ref": "#/$defs/License"
+        },
+        "extractor": {
+          "title": "Extractor",
+          "type": "string"
+        },
+        "locator": {
+          "$ref": "#/$defs/Locator"
+        },
+        "citation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Citation"
+        }
+      },
+      "required": [
+        "raw_id",
+        "raw_sha256",
+        "source_id",
+        "retrieved_at",
+        "extractor",
+        "locator"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "Quantity": {
+      "description": "値と単位。`values` は十進文字列で、範囲なら 2 要素。",
+      "properties": {
+        "qualifier": {
+          "default": "exact",
+          "enum": [
+            "exact",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "approx",
+            "range"
+          ],
+          "title": "Qualifier",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "unit_raw": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Raw"
+        }
+      },
+      "title": "Quantity",
+      "type": "object"
+    },
+    "RawReference": {
+      "description": "文書に埋め込む Raw への参照（store が無くても監査できるようにする）。",
+      "properties": {
+        "raw_id": {
+          "title": "Raw Id",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "record": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "license": {
+          "$ref": "#/$defs/License"
+        }
+      },
+      "required": [
+        "raw_id",
+        "sha256",
+        "source_id",
+        "retrieved_at"
+      ],
+      "title": "RawReference",
+      "type": "object"
+    },
+    "ToolInfo": {
+      "description": "外部ツール（`unit`）の同一性。バージョンではなく能力の指紋を残す。",
+      "properties": {
+        "name": {
+          "default": "unit",
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "title": "Path",
+          "type": "string"
+        },
+        "catalog_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalog Sha256"
+        },
+        "properties_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Properties Url"
+        }
+      },
+      "title": "ToolInfo",
+      "type": "object"
+    },
+    "ValidationResult": {
+      "properties": {
+        "checked_at": {
+          "format": "date-time",
+          "title": "Checked At",
+          "type": "string"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/PropertyIssue"
+          },
+          "title": "Issues",
+          "type": "array"
+        }
+      },
+      "required": [
+        "checked_at"
+      ],
+      "title": "ValidationResult",
+      "type": "object"
+    }
+  },
+  "description": "Extracted / Normalized / Validated を通して流れる唯一の文書型。",
+  "properties": {
+    "schema_version": {
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "material": {
+      "$ref": "#/$defs/MaterialInfo"
+    },
+    "properties": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PropertyRecord"
+      },
+      "title": "Properties"
+    },
+    "raws": {
+      "items": {
+        "$ref": "#/$defs/RawReference"
+      },
+      "title": "Raws",
+      "type": "array"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "generator": {
+      "$ref": "#/$defs/Generator"
+    },
+    "report": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DocumentReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "material",
+    "generator"
+  ],
+  "title": "MaterialDocument",
+  "type": "object"
+}

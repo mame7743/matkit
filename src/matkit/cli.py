@@ -1,0 +1,682 @@
+"""CLI（Typer）。CLI ファーストの入口で、Python API からも同じ関数を使える。
+
+すべてのコマンドは
+- `--json` で JSON エンベロープ（`ok`, `data`, `warnings`, `errors`）を返す
+- 終了コードで結果を区別する（`matkit.errors` 参照）
+- `-` を指定すると標準入力から文書を読む
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any, NoReturn
+
+import typer
+
+from matkit import __version__
+from matkit.config import (
+    Settings,
+    catalog_materials,
+    dump_bundled,
+    material_links,
+    resolve_material,
+    source_definitions,
+)
+from matkit.documents import (
+    canonical_citation,
+    document_from_extraction,
+    load_document,
+    material_from_raw,
+    merge_documents,
+    save_document,
+)
+from matkit.errors import (
+    EXIT_INVALID,
+    EXIT_OK,
+    EXIT_USAGE,
+    DataError,
+    MatkitError,
+    UsageError,
+)
+from matkit.extract import extract
+from matkit.models import MaterialDocument, MaterialInfo, RawRecord, RawRequest
+from matkit.normalize import normalize_document
+from matkit.render import render_document, render_raw, render_search
+from matkit.sources import FetchOptions, SearchHit, all_sources, get_source, resolve_source_id
+from matkit.store import ext_for_content_type, ext_for_path, sha256_bytes
+from matkit.unit_cli import UnitBridge
+from matkit.validate import check_document
+
+app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="材料物性値の収集・抽出・正規化・検証ツール（CLI と Python API）",
+)
+
+SCHEMA_VERSION = "0.1.0"
+
+STORE_OPTION = typer.Option(None, "--store", help="ストアのディレクトリ（既定: .matkit）")
+JSON_OPTION = typer.Option(False, "--json", help="JSON で出力する")
+
+
+# --- 共通ユーティリティ ---------------------------------------------------
+
+
+def _settings(store: str | None, offline: bool = False) -> Settings:
+    return Settings.from_env(
+        store_root=Path(store) if store else None,
+        offline=True if offline else None,
+    )
+
+
+def _envelope(
+    command: str,
+    data: Any = None,
+    *,
+    warnings: list[dict[str, str]] | None = None,
+    ok: bool = True,
+) -> dict[str, Any]:
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "command": command,
+        "ok": ok,
+        "data": data,
+        "warnings": warnings or [],
+        "errors": [],
+    }
+
+
+def _print_json(payload: dict[str, Any]) -> None:
+    typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+def _die(command: str, exc: MatkitError, json_out: bool) -> NoReturn:
+    if json_out:
+        _print_json(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "command": command,
+                "ok": False,
+                "data": None,
+                "warnings": [],
+                "errors": [exc.to_dict()],
+            }
+        )
+    else:
+        typer.echo(f"matkit: {exc.message}", err=True)
+        if exc.hint:
+            typer.echo(f"hint: {exc.hint}", err=True)
+    raise typer.Exit(exc.exit_code)
+
+
+def _report_warnings(document: MaterialDocument) -> list[dict[str, str]]:
+    if document.report is None:
+        return []
+    return [
+        {"code": issue.code, "message": issue.message}
+        for issue in document.report.issues
+        if issue.severity in {"warning", "info"}
+    ]
+
+
+def _load_document_target(target: str) -> MaterialDocument:
+    if target == "-":
+        try:
+            payload = json.load(sys.stdin)
+        except json.JSONDecodeError as exc:
+            raise DataError(f"stdin is not valid JSON: {exc}") from exc
+        return MaterialDocument.model_validate(payload)
+    path = Path(target)
+    if not path.exists():
+        raise DataError(f"document not found: {target}")
+    return load_document(path)
+
+
+def _write_document(
+    document: MaterialDocument,
+    *,
+    target: str,
+    out: str | None,
+    in_place: bool,
+) -> Path | None:
+    if in_place:
+        if target == "-":
+            raise UsageError("--in-place cannot be used with stdin", hint="--out を指定する")
+        return save_document(document, target)
+    if out and out not in {"-"}:
+        return save_document(document, out)
+    return None
+
+
+def _emit_document(
+    command: str,
+    document: MaterialDocument,
+    *,
+    target: str,
+    out: str | None,
+    in_place: bool,
+    json_out: bool,
+    show_provenance: bool = False,
+) -> None:
+    written = _write_document(document, target=target, out=out, in_place=in_place)
+    if json_out:
+        _print_json(
+            _envelope(
+                command,
+                {
+                    "document": document.model_dump(mode="json"),
+                    "written": str(written) if written else None,
+                },
+                warnings=_report_warnings(document),
+            )
+        )
+        return
+    typer.echo(render_document(document, show_provenance=show_provenance))
+    if written is not None:
+        typer.echo(f"\nwrote {written}")
+
+
+def _material_info(name: str, record: RawRecord) -> MaterialInfo:
+    entry = resolve_material(name)
+    if entry is not None:
+        return MaterialInfo(
+            name=str(entry.get("name")),
+            key=str(entry.get("key")),
+            aliases=[str(alias) for alias in entry.get("aliases", [])],
+            symbol=entry.get("symbol"),
+            notes=[str(note) for note in entry.get("notes", [])],
+        )
+    info = material_from_raw(record)
+    info.name = name
+    info.notes.append(f"material name was given on the command line as {name!r}")
+    return info
+
+
+def _raw_from_document(document, *, sha256: str) -> RawRecord:
+    return RawRecord(
+        raw_id="",
+        sha256=sha256,
+        path="",
+        byte_size=len(document.data),
+        content_type=document.content_type,
+        source_id=document.source_id,
+        source_label=document.source_label,
+        record=document.record,
+        url=document.url,
+        retrieved_at=document.retrieved_at,
+        http_status=document.http_status,
+        license=document.license,
+        access=document.access,
+        request=document.request or RawRequest(),
+        material_key=document.material_key,
+        material_hint=document.material_hint,
+        notes=document.notes,
+    )
+
+
+# --- コマンド -------------------------------------------------------------
+
+
+@app.callback(invoke_without_command=True)
+def main_callback(
+    version: bool = typer.Option(False, "--version", help="バージョンを表示して終了する"),
+) -> None:
+    if version:
+        typer.echo(f"matkit {__version__} (schema {SCHEMA_VERSION})")
+        raise typer.Exit(EXIT_OK)
+
+
+@app.command("sources")
+def sources_command(
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """利用可能な収集元と、その利用条件・ライセンス・対象範囲を表示する。"""
+    try:
+        settings = _settings(store)
+        sources = [source.describe() for source in all_sources(settings)]
+        materials = [
+            {
+                "key": material.get("key"),
+                "name": material.get("name"),
+                "aliases": material.get("aliases", []),
+                "links": material_links(material),
+            }
+            for material in catalog_materials()
+        ]
+        if json_out:
+            _print_json(_envelope("sources", {"sources": sources, "materials": materials}))
+            raise typer.Exit(EXIT_OK)
+        for source in sources:
+            network = "network" if source["requires_network"] else "offline"
+            typer.echo(f"{source['id']:<10} {source['name']}  [{network}]")
+            typer.echo(f"{'':<10} kind : {source['kind']}")
+            typer.echo(f"{'':<10} lic  : {source['license']['id']}")
+            typer.echo(f"{'':<10} cover: {source['coverage']}")
+            for note in source["access"].get("notes", []):
+                typer.echo(f"{'':<10} note : {note}")
+        typer.echo("\nCatalog")
+        for material in materials:
+            urls = ", ".join(str(link.get("url")) for link in material["links"])
+            typer.echo(f"  {material['key']:<12} {material['name']:<12} {urls}")
+        raise typer.Exit(EXIT_OK)
+    except MatkitError as exc:
+        _die("sources", exc, json_out)
+
+
+@app.command("search")
+def search_command(
+    query: str = typer.Argument(..., help="材料名・材料規格・物性値名"),
+    source: list[str] | None = typer.Option(None, "--source", help="収集元を限定する（複数可）"),
+    limit: int = typer.Option(20, "--limit", help="収集元ごとの最大件数"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """材料データの収集先を検索する（宣言済みカタログの検索）。"""
+    try:
+        settings = _settings(store)
+        ids = source or sorted(source_definitions())
+        hits: list[SearchHit] = []
+        for source_id in ids:
+            adapter = get_source(source_id, settings)
+            hits.extend(adapter.search(query, limit=limit))
+        if json_out:
+            _print_json(
+                _envelope(
+                    "search",
+                    {
+                        "query": query,
+                        "hits": [
+                            {
+                                "source_id": hit.source_id,
+                                "material_key": hit.material_key,
+                                "material_name": hit.material_name,
+                                "url": hit.url,
+                                "record": hit.record,
+                                "kind": hit.kind,
+                                "note": hit.note,
+                                "license": hit.license_id,
+                                "requires_network": hit.requires_network,
+                                "verified": hit.verified,
+                            }
+                            for hit in hits
+                        ],
+                    },
+                )
+            )
+            raise typer.Exit(EXIT_OK)
+        typer.echo(render_search(hits))
+        raise typer.Exit(EXIT_OK)
+    except MatkitError as exc:
+        _die("search", exc, json_out)
+
+
+@app.command("fetch")
+def fetch_command(
+    source: str | None = typer.Option(None, "--source", help="収集元 ID（matkit sources）"),
+    material: str | None = typer.Option(None, "--material", help="材料名・別名（例: Cu）"),
+    url: str | None = typer.Option(None, "--url", help="取得する URL（--source url / file）"),
+    license_id: str | None = typer.Option(None, "--license", help="原本のライセンス ID"),
+    license_url: str | None = typer.Option(None, "--license-url"),
+    source_url: str | None = typer.Option(None, "--source-url", help="元資料の URL（file 用）"),
+    label: str | None = typer.Option(None, "--label", help="収集元の表示名"),
+    json_out: bool = JSON_OPTION,
+    offline: bool = typer.Option(False, "--offline", help="ネットワークを使わず保存済み原本を使う"),
+    store: str | None = STORE_OPTION,
+) -> None:
+    """原本を取得し、ハッシュ・出典・ライセンスとともに保存する。"""
+    try:
+        settings = _settings(store, offline)
+        source_id = resolve_source_id(settings, source_id=source, url=url)
+        adapter = get_source(source_id, settings)
+        fetched = adapter.fetch(
+            FetchOptions(
+                material=material,
+                url=url,
+                license_id=license_id,
+                license_url=license_url,
+                source_url=source_url,
+                label=label,
+            )
+        )
+        ext = ext_for_content_type(fetched.content_type)
+        if ext == ".bin" and fetched.url:
+            ext = ext_for_path(Path(fetched.url))
+        record = _raw_from_document(fetched, sha256=sha256_bytes(fetched.data))
+        record, created = settings.store.save_raw(fetched.data, record, ext=ext)
+        if json_out:
+            _print_json(
+                _envelope(
+                    "fetch",
+                    {"raw": record.model_dump(mode="json"), "created": created},
+                    warnings=[]
+                    if created
+                    else [{"code": "raw_reused", "message": "identical bytes were already stored"}],
+                )
+            )
+            raise typer.Exit(EXIT_OK)
+        typer.echo(render_raw(record))
+        if not created:
+            typer.echo(
+                "note       : identical bytes were already stored (raw_id is content addressed)"
+            )
+        typer.echo(f"next       : matkit extract {record.raw_id} --out material.json")
+        raise typer.Exit(EXIT_OK)
+    except MatkitError as exc:
+        _die("fetch", exc, json_out)
+
+
+@app.command("extract")
+def extract_command(
+    target: str = typer.Argument(..., help="保存済み raw_id、または HTML/CSV ファイルのパス"),
+    material: str | None = typer.Option(
+        None, "--material", help="材料名（カタログの別名でもよい）"
+    ),
+    source: str | None = typer.Option(None, "--source", help="ファイル取り込み時の収集元 ID"),
+    license_id: str | None = typer.Option(None, "--license"),
+    license_url: str | None = typer.Option(None, "--license-url"),
+    source_url: str | None = typer.Option(None, "--source-url"),
+    label: str | None = typer.Option(None, "--label"),
+    out: str | None = typer.Option(None, "--out", help="文書の書き出し先（- で標準出力）"),
+    merge: str | None = typer.Option(None, "--merge", help="既存の材料文書に統合する"),
+    in_place: bool = typer.Option(False, "--in-place", help="--merge の文書を上書きする"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """原本から物性値を抽出する（定型データのみ。LLM は使わない）。"""
+    try:
+        settings = _settings(store)
+        record, data = _resolve_extract_target(
+            target,
+            settings=settings,
+            material=material,
+            source=source,
+            license_id=license_id,
+            license_url=license_url,
+            source_url=source_url,
+            label=label,
+        )
+        material_info = (
+            material_from_raw(record) if material is None else _material_info(material, record)
+        )
+        outcome = extract(record, data, material_info)
+        document = document_from_extraction(record, outcome, material_info)
+        settings.store.save_extraction(
+            record.raw_id,
+            {
+                "raw_id": record.raw_id,
+                "extractor": outcome.extractor,
+                "notes": outcome.notes,
+                "document": document.model_dump(mode="json"),
+            },
+        )
+        written: Path | None = None
+        if merge:
+            document = merge_documents(load_document(Path(merge)), document)
+        if in_place:
+            if not merge:
+                raise UsageError("--in-place requires --merge", hint="--out を指定する")
+            written = save_document(document, merge)
+        elif out and out not in {"-"}:
+            written = save_document(document, out)
+        if json_out:
+            _print_json(
+                _envelope(
+                    "extract",
+                    {
+                        "document": document.model_dump(mode="json"),
+                        "written": str(written) if written else None,
+                    },
+                )
+            )
+            raise typer.Exit(EXIT_OK)
+        typer.echo(render_document(document, show_provenance=False))
+        if written is not None:
+            typer.echo(f"\nwrote {written}")
+        typer.echo("next       : matkit normalize <document> --in-place")
+        raise typer.Exit(EXIT_OK)
+    except MatkitError as exc:
+        _die("extract", exc, json_out)
+
+
+def _resolve_extract_target(
+    target: str,
+    *,
+    settings: Settings,
+    material: str | None,
+    source: str | None,
+    license_id: str | None,
+    license_url: str | None,
+    source_url: str | None,
+    label: str | None,
+) -> tuple[RawRecord, bytes]:
+    store = settings.store
+    stored = None
+    try:
+        stored = store.find_raw(target)
+    except DataError:
+        stored = None
+    if stored is not None:
+        # 見つかったが読めない（改変・欠落）場合は、黙って別の解釈に落とさない。
+        return stored, store.read_raw_bytes(stored)
+    path = Path(target)
+    if not path.exists():
+        raise DataError(
+            f"{target} is neither a stored raw nor an existing file",
+            hint="`matkit fetch` で取得するか、HTML/CSV ファイルのパスを指定する",
+        )
+    adapter = get_source(source or "file", settings)
+    fetched = adapter.fetch(
+        FetchOptions(
+            material=material,
+            url=str(path),
+            license_id=license_id,
+            license_url=license_url,
+            source_url=source_url,
+            label=label,
+        )
+    )
+    record = _raw_from_document(fetched, sha256=sha256_bytes(fetched.data))
+    record, _ = store.save_raw(fetched.data, record, ext=ext_for_path(path))
+    return record, fetched.data
+
+
+@app.command("normalize")
+def normalize_command(
+    target: str = typer.Argument(..., help="材料文書のパス（- で標準入力）"),
+    to_unit: str | None = typer.Option(None, "--to-unit", help="出力単位（例: N/mm^2, t/mm^3）"),
+    out: str | None = typer.Option(None, "--out"),
+    in_place: bool = typer.Option(False, "--in-place"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """物性値を `unit` で正規化する（変換前の値も残す）。"""
+    try:
+        settings = _settings(store)
+        document = _load_document_target(target)
+        bridge = UnitBridge.discover(settings.unit_binary, timeout_s=settings.timeout_s)
+        normalize_document(document, bridge, to_unit=to_unit)
+        _emit_document(
+            "normalize",
+            document,
+            target=target,
+            out=out,
+            in_place=in_place,
+            json_out=json_out,
+        )
+        raise typer.Exit(EXIT_OK)
+    except MatkitError as exc:
+        _die("normalize", exc, json_out)
+
+
+@app.command("check")
+def check_command(
+    target: str = typer.Argument(..., help="材料文書のパス（- で標準入力）"),
+    strict: bool = typer.Option(False, "--strict", help="warning も失敗として扱う"),
+    out: str | None = typer.Option(None, "--out"),
+    in_place: bool = typer.Option(False, "--in-place"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """スキーマ・次元・数値・妥当性・出典・条件を検証する。"""
+    try:
+        settings = _settings(store)
+        document = _load_document_target(target)
+        bridge = UnitBridge.discover(settings.unit_binary, timeout_s=settings.timeout_s)
+        check_document(document, bridge.property_table(), strict=strict)
+        _emit_document(
+            "check",
+            document,
+            target=target,
+            out=out,
+            in_place=in_place,
+            json_out=json_out,
+        )
+        report = document.report
+        failed = bool(report and (report.errors or (strict and report.warnings)))
+        raise typer.Exit(EXIT_INVALID if failed else EXIT_OK)
+    except MatkitError as exc:
+        _die("check", exc, json_out)
+
+
+@app.command("inspect")
+def inspect_command(
+    target: str = typer.Argument(..., help="材料文書のパス、または raw_id（- で標準入力）"),
+    raw: bool = typer.Option(False, "--raw", help="抽出箇所と出典を表示する"),
+    list_store: bool = typer.Option(False, "--list-store", help="ストア内の raw 一覧も表示する"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """保存したデータ・原本・出典・抽出結果・検証結果を確認する。"""
+    try:
+        settings = _settings(store)
+        stored = settings.store.list_raws() if list_store else None
+        document: MaterialDocument | None = None
+        raw_record: RawRecord | None = None
+        if not list_store or target != "-":
+            try:
+                raw_record = settings.store.find_raw(target)
+            except DataError:
+                raw_record = None
+        if raw_record is not None and not list_store:
+            if json_out:
+                _print_json(_envelope("inspect", {"raw": raw_record.model_dump(mode="json")}))
+                raise typer.Exit(EXIT_OK)
+            typer.echo(render_raw(raw_record))
+            typer.echo(
+                f"citation   : {raw_record.source_label} - {raw_record.url or raw_record.record}"
+            )
+            raise typer.Exit(EXIT_OK)
+        if raw_record is None:
+            document = _load_document_target(target)
+        payload: dict[str, Any] = {}
+        if document is not None:
+            payload["document"] = document.model_dump(mode="json")
+            payload["citation"] = canonical_citation(document)
+        if stored is not None:
+            payload["raws"] = [record.model_dump(mode="json") for record in stored]
+        if json_out:
+            _print_json(
+                _envelope(
+                    "inspect",
+                    payload,
+                    warnings=_report_warnings(document) if document is not None else [],
+                )
+            )
+            raise typer.Exit(EXIT_OK)
+        if document is not None:
+            # render_document は report があれば検証結果も含めて表示する。
+            typer.echo(render_document(document, show_provenance=raw))
+            typer.echo(f"\nCitation\n  {canonical_citation(document)}")
+        if stored is not None:
+            typer.echo("\nStored raws")
+            for record in stored:
+                typer.echo(
+                    f"  {record.raw_id}  {record.source_id:<10} "
+                    f"{record.url or record.record or '-'}  {record.byte_size}B"
+                )
+        raise typer.Exit(EXIT_OK)
+    except MatkitError as exc:
+        _die("inspect", exc, json_out)
+
+
+@app.command("catalog")
+def catalog_command(
+    json_out: bool = typer.Option(True, "--json/--text", help="出力形式を選ぶ"),
+) -> None:
+    """同梱カタログ（材料と取得先）を表示する。"""
+    if json_out:
+        typer.echo(dump_bundled("catalog.json"), nl=False)
+        raise typer.Exit(EXIT_OK)
+    for material in catalog_materials():
+        typer.echo(f"{material.get('key')}: {material.get('name')}")
+        for link in material.get("links", []):
+            typer.echo(f"  - {link.get('source')}: {link.get('url')}")
+    raise typer.Exit(EXIT_OK)
+
+
+@app.command("unit-properties")
+def unit_properties_command(
+    json_out: bool = typer.Option(True, "--json/--text", help="出力形式を選ぶ"),
+    store: str | None = STORE_OPTION,
+) -> None:
+    """`unit` が知っている物性キーを表示する（正規化できる物性はこれで決まる）。"""
+    try:
+        settings = _settings(store)
+        bridge = UnitBridge.discover(settings.unit_binary, timeout_s=settings.timeout_s)
+        table = bridge.probe()
+        if json_out:
+            _print_json(
+                _envelope(
+                    "unit-properties",
+                    {"tool": bridge.tool_info().model_dump(), "properties": table},
+                )
+            )
+            raise typer.Exit(EXIT_OK)
+        for entry in table:
+            typer.echo(
+                f"{entry['key']:<26} {entry['name']:<34} {entry['dimension']:<16} {entry['unit']}"
+            )
+        raise typer.Exit(EXIT_OK)
+    except MatkitError as exc:
+        _die("unit-properties", exc, json_out)
+
+
+@app.command("schema")
+def schema_command(
+    kind: str = typer.Option("material", "--kind", help="material | raw"),
+) -> None:
+    """JSON Schema を出力する（`schemas/` と同内容）。"""
+    if kind == "material":
+        typer.echo(json.dumps(MaterialDocument.model_json_schema(), ensure_ascii=False, indent=2))
+    elif kind == "raw":
+        typer.echo(json.dumps(RawRecord.model_json_schema(), ensure_ascii=False, indent=2))
+    else:
+        typer.echo(f"matkit: unknown kind: {kind}", err=True)
+        raise typer.Exit(EXIT_USAGE)
+    raise typer.Exit(EXIT_OK)
+
+
+def main() -> None:
+    """エントリポイント。想定外の例外は終了コード 70 にまとめる。"""
+    import os
+
+    try:
+        app()
+    except SystemExit:
+        raise
+    except KeyboardInterrupt:
+        typer.echo("matkit: interrupted", err=True)
+        raise SystemExit(130) from None
+    except Exception as exc:  # noqa: BLE001 - 最後の砦
+        if os.environ.get("MATKIT_DEBUG"):
+            raise
+        typer.echo(f"matkit: unexpected error: {type(exc).__name__}: {exc}", err=True)
+        typer.echo("hint: MATKIT_DEBUG=1 で詳細（traceback）を表示する", err=True)
+        raise SystemExit(70) from None
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()
