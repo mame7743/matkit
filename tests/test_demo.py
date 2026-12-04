@@ -12,9 +12,7 @@ import pytest
 
 from matkit.config import Settings
 from matkit.demo import build
-from matkit.gui import create_server
-
-from .test_gui import _request
+from matkit.workspace import Workspace
 
 
 @pytest.fixture(scope="module")
@@ -68,26 +66,20 @@ def test_demo_documents_are_verbatim_and_readable(demo: Path) -> None:
     assert {item["severity"] for item in data["report"]["issues"]} <= {"warning", "info"}
 
 
-def test_demo_store_is_visible_in_the_gui(demo: Path) -> None:
-    settings = Settings(store_root=demo, offline=True)
-    with create_server(settings, quiet=True) as server:
-        status, payload = _request(server, "/api/documents", token=server.token)
-        assert status == 200
-        entries = payload["data"]["documents"]
-        assert len(entries) == 4
-        assert all(entry["error"] is None for entry in entries)
-        assert all(entry["explicit"] is False for entry in entries)
+def test_demo_store_is_visible_from_the_workspace(demo: Path) -> None:
+    workspace = Workspace(settings=Settings(store_root=demo, offline=True), documents_paths=[])
 
-        status, payload = _request(server, "/api/profiles", token=server.token)
-        assert status == 200
-        profiles = {item["profile_id"]: item for item in payload["data"]["profiles"]}
-        assert profiles["copper-study"]["requirements"] == 4
+    entries = workspace.documents()
+    assert len(entries) == 4
+    assert all(entry.error is None for entry in entries)
+    assert all(entry.explicit is False for entry in entries)
 
-        status, payload = _request(server, "/api/materials", token=server.token)
-        assert status == 200
-        materials = {item["key"]: item for item in payload["data"]["materials"]}
-        assert {"copper", "stainless-304", "aluminum-6061-t6"} <= set(materials)
-        assert len(materials["copper"]["documents"]) == 3
-        assert len(materials["stainless-304"]["documents"]) == 1
-        # カタログにあるが文書が無い材料も残る（隠さない）
-        assert materials["aluminum-6061-t6"]["documents"] == []
+    profiles = {item["profile_id"]: item for item in workspace.profiles()}
+    assert profiles["copper-study"]["requirements"] == 4
+
+    materials = {item["key"]: item for item in workspace.materials()["materials"]}
+    assert {"copper", "stainless-304", "aluminum-6061-t6"} <= set(materials)
+    assert len(materials["copper"]["documents"]) == 3
+    assert len(materials["stainless-304"]["documents"]) == 1
+    # カタログにあるが文書が無い材料も残る（隠さない）
+    assert materials["aluminum-6061-t6"]["documents"] == []

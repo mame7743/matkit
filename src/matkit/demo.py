@@ -329,9 +329,8 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
         # 1 行 1 コマンドで出す（コピーしてそのまま実行できるようにする）
-        print("\n次に実行する（どちらか 1 つ）:")
+        print("\n次に実行する:")
         print(f"  uv run matkit qt --store {args.out}")
-        print(f"  uv run matkit gui --store {args.out} --open")
     return 0
 
 

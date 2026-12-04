@@ -43,7 +43,6 @@ from matkit.errors import (
     UsageError,
 )
 from matkit.extract import extract
-from matkit.gui import create_server
 from matkit.models import (
     License,
     MaterialDocument,
@@ -805,71 +804,6 @@ def qt_command(
 
     code = run(settings, paths)
     raise typer.Exit(code)
-
-
-@app.command("gui")
-def gui_command(
-    document: list[str] = typer.Option(
-        None, "--document", help="表示する材料文書（複数指定可。既定はストアの materials/）"
-    ),
-    host: str = typer.Option(
-        "127.0.0.1", "--host", help="loopback のみ（127.0.0.1 / localhost / ::1）"
-    ),
-    port: int = typer.Option(0, "--port", help="待ち受けポート（0 は空きポート）"),
-    open_browser: bool = typer.Option(False, "--open/--no-open", help="ブラウザを開く"),
-    json_out: bool = JSON_OPTION,
-    store: str | None = STORE_OPTION,
-) -> None:
-    """ローカルの調査 GUI を起動する（読み取り専用・オフライン）。"""
-    if host not in {"127.0.0.1", "localhost", "::1"}:
-        message = f"GUI may only listen on loopback, not {host!r}"
-        error = UsageError(message, hint="--host 127.0.0.1 を使う（外部公開の機能はない）")
-        _die("gui", error, json_out)
-    try:
-        settings = _settings(store)
-        paths = [Path(item).expanduser() for item in (document or [])]
-        for path in paths:
-            if not path.is_file():
-                raise DataError(
-                    f"document not found: {path}",
-                    hint="--document に材料文書を指定する",
-                )
-        server = create_server(settings, documents=paths, host=host, port=port)
-    except MatkitError as exc:
-        _die("gui", exc, json_out)
-
-    url = server.url.replace("localhost", "127.0.0.1")
-    if json_out:
-        _print_json(
-            _envelope(
-                "gui",
-                {
-                    "url": url,
-                    "host": server.host,
-                    "port": server.port,
-                    "store": str(settings.store_root),
-                    "documents": [str(path) for path in paths],
-                    "scope": "browse-and-settings",
-                    "note": ("Ctrl-C で停止する。アクセス用トークンは開いた HTML にだけ含まれる"),
-                },
-            )
-        )
-        sys.stdout.flush()
-    else:
-        typer.echo(f"matkit gui: {url}")
-        typer.echo(f"store     : {settings.store_root}")
-        targets = ", ".join(str(path) for path in paths) or "(store/materials/*/material.json)"
-        typer.echo(f"documents : {targets}")
-        typer.echo("stop      : Ctrl-C")
-    if open_browser:
-        import webbrowser
-
-        webbrowser.open(url)
-    try:
-        server.serve_forever()
-    finally:
-        server.httpd.server_close()
-    raise typer.Exit(EXIT_OK)
 
 
 @app.command("schema")

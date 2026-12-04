@@ -231,5 +231,5 @@ print(document.report.errors, document.report.warnings)
 
 [GUI 詳細設計](10-gui-design.md)。CLI と同じ Python の処理・ストア・`unit` を利用する別の
 操作面とし、CLI の表示テキストを解析する実装にはしない。閲覧・設定は
-`workspace.py` の同じ関数を使う（Qt: `matkit qt`、Web: `matkit gui`）。GUI を導入しなくても
-CLI / Python API で全機能を利用できる。
+`workspace.py` の同じ関数を使う（`matkit qt`）。GUI を導入しなくても
+CLI / Python API で全機能を利用できる。Web 版は廃止した（Qt に一本化）。

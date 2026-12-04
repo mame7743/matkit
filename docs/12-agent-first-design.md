@@ -216,8 +216,8 @@ matkit run export <run_id> --format json|markdown
 | **A3 外部エージェント** | `run next/apply` の JSON 契約、Agent Skill の更新、契約テスト | 外部エージェントが CLI だけで Run を進め、GUI で経過と承認が見える |
 | **A4 LLM（任意）** | LLM アダプタ、送信許可 UI、監査ログ、モデル設定 | 承認した範囲だけ送信。値は Observation 由来のみ。無効化しても A0–A3 が動く |
 
-A0–A1 を今回の中心とする。既存の閲覧 UI（[10](10-gui-design.md)）は削除せず、
-A1 で右ペイン／ダイアログへ移す。段階の途中でも `matkit qt` と `matkit gui` は動く状態を保つ。
+A0–A1 を今回の中心とする。既存の閲覧 UI（[10](10-gui-design.md)、`matkit qt`）は削除せず、
+A1 で右ペイン／ダイアログへ移す。段階の途中でも `matkit qt` は動く状態を保つ。
 
 ## 11.1 資産管理との関係
 

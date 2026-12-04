@@ -247,10 +247,7 @@ def agent_inventory(
 
     from matkit.cli import app  # 循環 import を避けるためここで読む
 
-    commands = sorted(
-        {command.name for command in app.registered_commands if command.name}
-        | ({"gui"} if any(c.name == "gui" for c in app.registered_commands) else set())
-    )
+    commands = sorted({command.name for command in app.registered_commands if command.name})
 
     return {
         "skills": _skill_entries(),

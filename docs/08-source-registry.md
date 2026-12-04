@@ -61,7 +61,7 @@ AIST TPDS を移行する場合の関連付けの例（部分表現。日付は�
 
 ## 3.1 GUI のローカル記録（実装済みの暫定手段）
 
-`matkit gui` の「収集元」画面は、URL・API・PDF・Excel などの候補を
+`matkit qt` の「収集元」画面は、URL・API・PDF・Excel などの候補を
 `<store>/sources.local.json` に記録できる。これは §1 の `observations` /
 `decisions` の代替ではなく、**調査の下書き**として扱う。
 

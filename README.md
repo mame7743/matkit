@@ -16,8 +16,7 @@ matkit evaluate copper.json --temperature 300 --in-place   # 相関式がある�
 matkit normalize copper.json --in-place
 matkit check copper.json --in-place
 matkit inspect copper.json --raw
-matkit qt                              # Qt デスクトップの調査画面（推奨）
-matkit gui                             # 追加依存なしの簡易 Web ビュー（127.0.0.1 のみ）
+matkit qt                              # Qt デスクトップの調査画面
 ```
 
 ## 必要環境
@@ -32,7 +31,7 @@ matkit gui                             # 追加依存なしの簡易 Web ビュ�
 uv sync
 uv run matkit --version
 uv run matkit sources          # 収集元とライセンス・利用条件
-uv sync --extra qt             # Qt GUI を使う場合（PySide6）
+uv sync --extra qt             # Qt GUI（PySide6）
 uv run matkit qt               # 調査 GUI（--document で開く文書を指定）
 ```
 
@@ -42,8 +41,7 @@ uv run matkit qt               # 調査 GUI（--document で開く文書を指�
 
 ```bash
 uv run python -m matkit.demo --out .demo   # 4 文書・3 材料・調査プロファイル 2 件
-uv run matkit qt --store .demo             # デスクトップ（推奨）
-uv run matkit gui --store .demo --open     # ブラウザで見る場合
+uv run matkit qt --store .demo
 ```
 
 デモの中身: Wikipedia の銅（21 行・warning 17 件）、NIST の曲線フィットを
@@ -80,7 +78,7 @@ CLI では `--out copper.json` 等で材料文書を保存する。材料文書�
 | [docs/07-plan.md](docs/07-plan.md) | 現状との差分、改訂 P0–P2、未決定事項と技術リスク |
 | [docs/08-source-registry.md](docs/08-source-registry.md) | 到達性・利用条件・収録・実装・採用を分離する Registry 設計と再評価 |
 | [docs/09-coverage.md](docs/09-coverage.md) | 不足物性の管理、比較、人による確認と出典付き出力の設計 |
-| [docs/10-gui-design.md](docs/10-gui-design.md) | 調査・設定 GUI（Qt / Web）の画面、保存、実行、段階導入の設計と実装状況 |
+| [docs/10-gui-design.md](docs/10-gui-design.md) | 調査・設定 GUI（Qt）の画面、保存、実行、段階導入の設計と実装状況 |
 | [docs/11-ui-refactor-plan.md](docs/11-ui-refactor-plan.md) | 現行 UI の画面分析とリファクタリング計画（U0–U5） |
 | [docs/12-agent-first-design.md](docs/12-agent-first-design.md) | AI エージェント中心の設計（Run・ツール・承認ゲート・Run UI・段階計画 A0–A4） |
 | [docs/13-ai-assets-design.md](docs/13-ai-assets-design.md) | AI 資産管理（データソースの実行ポリシー・プロンプト・スキル・出力）の設計（B0–B4。索引は持たず、RAG は範囲外） |
@@ -90,7 +88,7 @@ CLI では `--out copper.json` 等で材料文書を保存する。材料文書�
 ## 現状と次の開発
 
 - **実装済み**: 銅の Wikipedia／NIST 取得、ローカル HTML/CSV 抽出、NIST 相関式の評価、正規化・検査・出典表示。Agent Skill から操作できる。`check` は人による原本照合や採用を意味しない。
-- **GUI（実装済み）**: `matkit qt` のデスクトップ画面（PySide6・任意依存）と、追加依存なしの `matkit gui`（Web・ループバック限定）。どちらも同じ `Workspace` を使い、オフラインで動く。物性値・条件・出典・抽出箇所の閲覧、**全材料の一覧**、**収集元の管理**（同梱宣言の内訳と、URL/API/PDF/Excel のローカル記録。記録は取得を有効化しない）、**AI エージェントの現状**（手順書・抽出器・CLI 契約・制約）、調査条件（要求プロファイル）の保存ができる。Coverage と比較は未実装。
+- **GUI（実装済み）**: `matkit qt` のデスクトップ画面（PySide6・任意依存・オフライン）。物性値・条件・出典・抽出箇所の閲覧、**全材料の一覧**、**収集元の管理**（同梱宣言の内訳と、URL/API/PDF/Excel のローカル記録。記録は取得を有効化しない）、**AI エージェントの現状**（手順書・抽出器・CLI 契約・制約）、調査条件（要求プロファイル）の保存ができる。Coverage と比較は未実装。
 - **改訂 MVP（計画）**: P0 は Source Registry、原本の利用条件と証拠、限定 PDF 抽出。P1 は不足の特定、収集元検索、出典比較、人による確認、AI の操作手順、出典付き JSON / Markdown 出力。すべての物性値を埋める必要はない。
 - **後続**: Excel、追加 API、LLM による構造化抽出、グラフ数値化、可視化、モデル同定、MCP/RAG。未実装のコマンドは現在の CLI からは利用できない。
 
