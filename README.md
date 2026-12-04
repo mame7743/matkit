@@ -11,8 +11,10 @@ Python ツールキット。CLI ファーストで設計し、同じ機能を Py
 ```
 matkit sources
 matkit search "Cu"
-matkit fetch --source wikipedia --material Cu
+matkit fetch --source wikipedia --material Cu        # 常温の物性値（infobox）
+matkit fetch --source nist_trc  --material Cu        # 低温物性の曲線フィット係数
 matkit extract raw-<id> --out copper.json
+matkit evaluate copper.json --temperature 300 --in-place   # 相関式がある場合だけ
 matkit normalize copper.json --in-place
 matkit check copper.json --in-place
 matkit inspect copper.json --raw
@@ -44,7 +46,9 @@ uv run matkit sources          # 収集元とライセンス・利用条件
 ```
 
 材料文書には物性値ごとに「原文の値」「`unit` が変換した値」「測定条件」
-「出典・原本ハッシュ・抽出箇所」「検証結果」が入る。
+「出典・原本ハッシュ・抽出箇所」「検証結果」が入る。曲線フィットは物性値ではなく
+`correlations` として保存し、`matkit evaluate` で計算した値には `derivation`
+（相関式 ID・温度・適合誤差）を付けて測定値と区別する。
 
 ## ドキュメント
 

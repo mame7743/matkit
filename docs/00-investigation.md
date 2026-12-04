@@ -102,11 +102,28 @@ matkit が行うのは「表記の書き換え」（`/K` → `1/K`、`×10⁻⁶
 | Wikipedia 英語版 記事 HTML | **採用**（MVP の主系統） | CC BY-SA 4.0、robots.txt が `/wiki/` の通常記事を許可、infobox が定型 |
 | 手元の CSV / HTML | **採用**（テストと再処理の土台） | ネットワーク不要、ライセンスは利用者が明示 |
 | 任意 URL（利用者指定） | **採用**（ライセンスは unknown） | 利用者が明示した場合のみ。robots.txt を尊重 |
-| NIST TRC 低温物性ページ | 保留 | robots.txt は無制限（404）だが、内容は**曲線フィット係数**で物性値ではない |
+| NIST TRC 低温物性ページ | **採用**（P2 で実装） | robots.txt は 404（制限の宣言なし）。内容は**曲線フィット係数**なので、係数として保存し `matkit evaluate` で値を計算する |
 | NIMS MDR | 保留 | robots.txt は概ね許可だが、データ毎にライセンスが異なり API 仕様の確認が未完 |
 | Wikidata | 保留 | CC0 で魅力的だが、単位が QID で与えられ、同一物性に矛盾する複数値がある |
 | MatWeb | **不採用** | robots.txt が `User-agent: * / Disallow: /` |
 | MakeItFrom / Engineering ToolBox | **不採用** | 利用条件を確認できていない（推測で使わない） |
+
+## 3.1 NIST TRC ページの構造（P2 で確認・実装）
+
+- 一覧ページ `cryogenics/materials/materialproperties.htm` に 41 材料（金属・高分子・複合材）。
+- 各ページは `<h1>Material Properties: OFHC Copper (UNS C10100/C10200)</h1>` +
+  `<table class="properties">`（列＝物性、行＝`UNITS` / 係数 `a`–`i` / 範囲 / 適合誤差）+
+  `<table class="equation">`（式を文章で記述）。
+- **表記の揺れが大きい**（実測）: `UNITS` / `. Units` / `units:W/(m•K)`（インライン）、
+  `low range`+`high range` と `data range`+`equation range`、`data range (K)`、
+  単位列の `W/(m-K)`（ハイフンが積）、`10 -6 /K`（値のスケール）、
+  `[(L-L 293 )/L 293 ] x 10 5 unitless`（解釈不能）、`---`（値なし）。
+- **式の形も複数**: `log10 y = a+b(log10 T)+…`（多項式）、
+  `log10 k = (a+cT^0.5+…)/(1+bT^0.5+…)`（有理式）、`y = a+bT+…`（T の区分多項式）。
+- **同じ材料でも 1 列あたりの範囲が違う**（304 のヤング率は 5–65 K と 48–293 K の 2 列）。
+- **ページはバイト安定ではない**: 2 回取得すると Cloudflare のチャレンジスクリプト内の
+  nonce（`r:'…'`, `t:'…'`）だけが変わり、sha256 が変わる（実測 diff は 6 行）。
+  原本を書き換えずに保存する方針なので、同一 URL でも raw_id が変わりうる。
 
 ## 4. 未確認・未決定事項
 
@@ -116,5 +133,8 @@ matkit が行うのは「表記の書き換え」（`/K` → `1/K`、`×10⁻⁶
 2. `unit` のバージョン表記（`--version` が無い）。matkit は `unit properties --json` の
    内容のハッシュを「能力の指紋」として記録している。バージョン番号が入れば置き換える。
 3. PDF 抽出（`pdfplumber`）の採否と、スキャン PDF の扱い。
-4. 材料グレード（C10100 など UNS 規格）のカタログ化と、規格間の対応表。
+4. 材料グレード（C10100 など UNS 規格）のカタログ化と、規格間の対応表
+   （NIST の UNS はページ見出しから取得済み。規格間の対応は未着手）。
+7. NIST の T の区分多項式（ヤング率・線膨張）の評価。`T low` と `f` の意味は
+   ページに書かれているが、matkit はまだ評価しない（係数のみ保存）。
 5. LLM 抽出の出力検証方法（JSON Schema 準拠の確認までは決めたが、原文照合の方式は未定）。

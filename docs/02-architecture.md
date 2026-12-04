@@ -27,10 +27,10 @@
    │  quantity.py 表記の正規化      │                    │
    └────────────┬──────────────────┘                    │
                 │ MaterialDocument（status=extracted）  │
-   ┌────────────▼──────────────────┐                    │
-   │ normalize.py                  │◄───────────────────┘
+   ┌────────────▼──────────────────┐        （曲線フィットは相関式として保存）
+   │ normalize.py  / correlate.py  │◄───────────────────┘
    └────────────┬──────────────────┘
-                │ MaterialDocument（+ normalized）
+                │ MaterialDocument（+ normalized / 導出値）
    ┌────────────▼──────────────────┐
    │ validate.py  検証              │
    └────────────┬──────────────────┘
@@ -64,15 +64,19 @@ src/matkit/
 │   ├── base.py         Source ABC / SearchHit / FetchedDocument
 │   ├── http.py         robots.txt、アクセス間隔、UA、429 処理
 │   ├── wikipedia.py    記事 HTML（CC BY-SA）
+│   ├── nist_trc.py     NIST 低温物性ページ（米国政府著作物）
 │   ├── generic_url.py  利用者指定 URL（ライセンスは unknown）
 │   └── file.py         手元の CSV / HTML
 ├── extract/
 │   ├── __init__.py     抽出器の登録と振り分け（Extractor Protocol）
+│   ├── outcome.py      ExtractionOutcome / Extractor Protocol
 │   ├── html.py         infobox / 縦長テーブル
 │   ├── csv.py          CSV
+│   ├── nist.py         NIST 低温物性の曲線フィット係数（式の帰属・単位の分離）
 │   ├── quantity.py     表記の正規化・値と単位の分離・条件の抽出
 │   └── records.py      ラベル→物性キー対応、PropertyRecord 組み立て
 ├── normalize.py        文書全体を 1 回の `unit` 呼び出しで正規化
+├── correlate.py        相関式の評価（log10 多項式 / 有理式）と導出値の生成
 ├── validate.py         検証（error/warning）
 ├── unit_cli.py         `unit` の検出・能力確認・バッチ実行
 ├── render.py           人が読む出力
@@ -97,6 +101,32 @@ tests/                  fixtures/raw の保存済み原本だけで動く
 
 `Source` の責務は「取得」だけ。パースは `extract/` に置く。これにより、
 同じ抽出器を複数の収集元で使い回せる。
+
+### 3.1.1 相関式（曲線フィット）の扱い
+
+資料によっては物性値が**係数**として与えられる（NIST の低温物性が典型）。
+matkit はこれを `Correlation` として保存し、物性値とは区別する。
+
+```
+Correlation（係数・単位・適用範囲・適合誤差・式の原文・form）
+   │  matkit evaluate --temperature 300
+   ▼
+PropertyRecord（derivation = {correlation_id, form, temperature_k, curve_fit_error, rounding}）
+   │  matkit normalize
+   ▼
+NormalizedValue（unit による SI 化）
+```
+
+決定論を守るための制約:
+
+- `form` は「matkit が評価できる形」だけを入れる。認識できない・一意に決まらない場合は
+  `form=None` と `form_reason` を残し、`evaluate` は**拒否**する（推測で式を作らない）。
+- 式の帰属は 2 段のルール（物性名を含む式ブロック → その物性、含まないブロック →
+  直前の物性表）。曖昧なら評価しない。
+- 単位とスケールを分離する。`10 -6 /K` は `unit=1/K`, `coefficient_scale=1e-6` として保存し、
+  評価時にだけ掛ける（元の表記は `unit_raw` に残す）。
+- 計算は `decimal` で行い、有効桁 10 桁に丸める（資料の適合誤差 1–10% に対して十分）。
+  丸め方は `derivation.rounding` に書く。
 
 ### 3.2 LLM as Extractor（将来）
 
@@ -142,6 +172,8 @@ CLI の JSON エンベロープと終了コードがそのまま MCP ツール�
 | 物性キーは `unit` の語彙 | 対応表が 2 つに増えない。未対応は素直に unmapped | matkit 独自の物性語彙 + 変換表 |
 | 条件・単位が不明なら `null` | 「取得できない情報を推測で補完しない」を型で保証 | 単位なしの数値に既定単位を与える |
 | 妥当性は warning | 工学範囲は材料系で変わる。断定しない（`--strict` で昇格） | 範囲外を error にして処理を止める |
+| 曲線フィットは係数のまま保存 | 係数は物性値ではない。評価式・温度・誤差を添えて初めて値になる | 係数を「物性値」として取り込む／式を推測して評価する |
+| 評価は `decimal` + 10 桁 | 適合誤差 1–10% に対して十分。float の桁ノイズを混ぜない | float で計算して丸めない |
 
 ## 5. Python API
 

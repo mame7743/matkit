@@ -88,7 +88,7 @@
 | オプション | 説明 |
 | --- | --- |
 | `--material` | 材料名（カタログ照合。省略時は原本のヒント） |
-| `--source` | パス取り込み時の収集元 ID（既定 `file`） |
+| `--source` | パスの出所を宣言する収集元 ID（既定 `file`）。指定すると、その収集元の宣言済みライセンスと表示名を来歴に使い、`"content was read from a local file"` を note に残す。**読み込みは常にローカル**（ネットワークを使わない） |
 | `--license` `--license-url` `--source-url` `--label` | 出典情報 |
 | `--out PATH` | 文書の書き出し先（`--json` と併用可） |
 | `--merge PATH` | 既存文書へ統合 |
@@ -103,6 +103,23 @@
 - `--to-unit N/mm^2` のように CAE 系の単位を指定できる。
 - `unit` が拒否した物性は `normalization_error` に理由を残し、値を書き換えない。
 - 物性キーが未対応（`property: null`）のものは正規化しない。
+
+### `matkit evaluate TARGET --temperature T [--temperature T]... [--property KEY]... [--out | --in-place] [--json]`
+
+相関式（曲線フィット）から指定温度の値を計算し、物性値として追加する。
+計算値は **導出値**（`derivation`）として記録し、測定値と区別する。
+
+- 温度は `300` / `300K` / `20°C`。換算は `unit` に任せる（`20°C` → `293.15 K`）。
+- `--property` で物性を絞り込める。省略すると評価可能な全相関式。
+- 式が一意に決まらない・未対応の形の相関式は評価せず、`notes` に理由を残す。
+- 1 件も評価できなければ終了コード 3（`evaluation_failed`）。
+
+```console
+$ matkit evaluate copper.json -t 300 -t 77.35 --property thermal_conductivity --in-place
+  thermal_conductivity [Thermal Conductivity RRR = 50] (T = 300 K)
+    extracted : 392.3682449 W/(m*K)
+    note      : derived value: computed from the published curve fit at the stated temperature
+```
 
 ### `matkit check TARGET [--strict] [--out PATH | --in-place] [--json]`
 
@@ -131,6 +148,39 @@
 JSON Schema を出力する（`schemas/` と同内容）。
 
 ## 3. 実行例（銅、実データ）
+
+### 3.1 低温物性（NIST の曲線フィット）
+
+```console
+$ matkit search 304 --source nist_trc --json
+$ matkit fetch --source nist_trc --material Cu
+raw_id     : raw-9a48cf905eb44658
+url        : https://trc.nist.gov/cryogenics/materials/OFHC%20Copper/OFHC_Copper_rev1.htm
+license    : public-domain-us-government (attribution: NIST Cryogenic Technologies (TRC))
+robots     : allowed (2.0s interval)
+
+$ matkit extract raw-9a48cf905eb44658 --out copper-nist.json
+Properties (0)
+
+Correlations (7)  曲線フィット係数（物性値ではない）
+  thermal_conductivity [Thermal Conductivity RRR = 50] (RRR=50)
+    unit      : W/(m*K) (W/(m-K))
+    coeffs    : a=1.8743, b=-0.41538, …
+    range     : 4K-300K
+    fit error : 2 %
+    form      : log10_rational_sqrt
+
+$ matkit evaluate copper-nist.json -t 300 -t 77.35 --in-place
+$ matkit normalize copper-nist.json --in-place
+$ matkit check copper-nist.json --in-place
+Validation: 0 error(s), 0 warning(s), 0 info(s)
+```
+
+304 Stainless では、熱伝導率・比熱（log10 多項式）は評価でき、ヤング率・線膨張
+（T の区分多項式）は `form: null` として係数だけ保存される。評価を試みると
+`notes` に「区分多項式は未対応」と残る。
+
+### 3.2 常温の物性（Wikipedia の infobox）
 
 ```bash
 $ matkit fetch --source wikipedia --material Cu

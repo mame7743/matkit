@@ -1,5 +1,6 @@
 # 03 データスキーマとストア
 
+**スキーマ版は 0.2.0**（0.1.0 の文書も読める。追加のみの変更）。
 JSON Schema は `schemas/material.schema.json`（材料文書）と `schemas/raw.schema.json`
 （原本メタデータ）。どちらも Pydantic モデルから生成しており、
 `tests/test_schemas.py` がドリフトを検出する。生成方法:
@@ -33,7 +34,7 @@ matkit schema --kind raw      > schemas/raw.schema.json
 
 ```json
 {
-  "schema_version": "0.1.0",
+  "schema_version": "0.2.0",
   "material": {
     "name": "Copper",
     "key": "copper",
@@ -141,6 +142,78 @@ matkit schema --kind raw      > schemas/raw.schema.json
 }
 ```
 
+### 相関式（`correlations`）
+
+曲線フィットは物性値ではないので、`properties` とは別の配列に置く。
+
+```json
+{
+  "id": "copper:thermal_conductivity:corr2:9a48cf905eb44658",
+  "property": "thermal_conductivity",
+  "name_raw": "Thermal Conductivity RRR = 100",
+  "variant": {"RRR": "100"},
+  "unit": "W/(m*K)",
+  "unit_raw": "W/(m-K)",
+  "coefficient_scale": null,
+  "coefficients": [
+    {"symbol": "a", "value": "2.2154", "numeric": true},
+    {"symbol": "i", "value": "0.003207", "numeric": true}
+  ],
+  "data_range": {"low": "4", "high": "300", "raw": "4K-300K"},
+  "equation_range": {"low": "4", "high": "300", "raw": "4K-300K"},
+  "curve_fit_error": "1",
+  "equation_text": "For Thermal Conductivity only: Curve fit equation of the form: log 10 k = (a + c T 0.5 + …",
+  "form": "log10_rational_sqrt",
+  "form_reason": null,
+  "provenance": {"…": "…"},
+  "notes": []
+}
+```
+
+| フィールド | 意味 |
+| --- | --- |
+| `variant` | 列見出しに書かれた条件（`RRR=100`、`UNS` など）。物性キーとは別に保持する |
+| `unit` / `unit_raw` | 解釈できた単位式 / 原文の表記。解釈できなければ `unit: null` |
+| `coefficient_scale` | 式の値に掛ける係数（`10^-6/K` なら `1e-6`）。**換算ではなく表記の分解** |
+| `data_range` / `equation_range` | 資料が保証する温度範囲（K） |
+| `curve_fit_error` | 原文の適合誤差（`"10 (T < 15K); 5 (T ≥ 15K)"` のような文字列も保持） |
+| `equation_text` | 式の原文（切り詰めない） |
+| `form` | **matkit が評価できる形だけ**（`log10_polynomial` / `log10_rational_sqrt`）。それ以外は `null` |
+| `form_reason` | `form` が `null` の理由（式が見つからない / 曖昧 / 未対応の形 / 単位が読めない） |
+
+### 導出値（`derivation`）
+
+相関式から計算した値を `PropertyRecord` として追加するとき、必ず `derivation` を付ける。
+
+```json
+{
+  "property": "thermal_conductivity",
+  "value": {"qualifier": "exact", "values": ["396.323959"], "unit": "W/(m*K)"},
+  "conditions": [
+    {"name": "temperature", "quantity": {"values": ["300"], "unit": "K"}, "text": "T = 300 K"}
+  ],
+  "applicability": {
+    "basis": "published curve fit (not a measurement)",
+    "correlation_id": "copper:thermal_conductivity:corr2:…",
+    "data_range": "4K-300K",
+    "curve_fit_error_percent": "1",
+    "rrr": "100"
+  },
+  "derivation": {
+    "kind": "correlation",
+    "correlation_id": "copper:thermal_conductivity:corr2:…",
+    "form": "log10_rational_sqrt",
+    "temperature_k": "300",
+    "curve_fit_error": "1",
+    "coefficient_scale": null,
+    "rounding": "10 significant digits"
+  },
+  "notes": ["derived value: computed from the published curve fit at the stated temperature", "not a measured value; report the fit error together with this number"]
+}
+```
+
+`derivation` がある値は**測定値ではない**。レポートや比較では、適合誤差と温度を必ず添える。
+
 ### 不変条件
 
 | 対象 | 不変条件 |
@@ -156,6 +229,9 @@ matkit schema --kind raw      > schemas/raw.schema.json
 | `locator.excerpt` | 原本の該当箇所のテキスト（最大 400 文字） |
 | `status` | `extracted` → `normalized` → `validated`。check 後は全件 `validated` |
 | `id` | `{material_key}:{property|slug}:{raw の sha 先頭8}:{連番}` で決定的 |
+| `correlations[].coefficients` | 原文の十進表記のまま。`---` などのプレースホルダは `numeric: false` |
+| `correlations[].form` | 評価できる形のみ。`null` は「評価しない」の意味（失敗ではない） |
+| `derivation` | 導出値に必須。無い `PropertyRecord` は測定値（または抽出値） |
 
 ### 数値を文字列で持つ理由
 
@@ -237,4 +313,11 @@ matkit は文字列のまま保存し、必要な解釈は `unit` と `decimal.D
 | warning | `condition_missing` | 温度依存物性なのに温度条件が無い |
 | warning | `plausibility_range` | 工学的妥当範囲の外 |
 | warning | `duplicate_property` | 同じ条件で同じ物性が重複 |
-| warning | `conflicting_values` | 同じ条件で異なる値（平均にしない） |
+| warning | `conflicting_values` | 同じ条件・適用範囲で異なる値（平均にしない） |
+| error | `correlation_unit_missing` | 相関式の単位が読めない（次元を保証できない） |
+| error | `correlation_coefficients_missing` | 数値の係数が 1 つも無い |
+| error | `derivation_unknown_correlation` | 導出値が文書内に無い相関式を指している |
+| warning | `correlation_not_evaluable` | 式を一意に決められない・未対応（係数は保存済み） |
+| warning | `correlation_range_missing` | 適用温度範囲が無い |
+| warning | `derivation_outside_range` | 評価温度が資料の範囲外（外挿） |
+| info | `correlations_only` | 相関式だけの文書（`evaluate` 前） |

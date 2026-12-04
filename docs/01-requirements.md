@@ -54,6 +54,8 @@ matkit inspect copper.json --raw
 | F10 | 原本・出典・抽出結果・検証結果を確認できる | `matkit inspect`（`--raw`、`--list-store`） |
 | F11 | CLI と Python API の両方から使える | CLI は薄い層。ロジックは `matkit.*` の関数 |
 | F12 | LLM を使わなくても基本機能が動く | 依存に LLM SDK を入れない |
+| F13 | 公開された曲線フィット（相関式）を係数として取得・保存できる | `Correlation`、`extract/nist.py` |
+| F14 | 相関式から指定温度の値を計算し、測定値と区別できる | `matkit evaluate`、`PropertyRecord.derivation` |
 
 ## 3. 非機能要件
 
@@ -79,6 +81,13 @@ matkit inspect copper.json --raw
 | 5. 整合性を検証 | 達成 | `matkit check`、error/warning 分離、終了コード |
 | 6. 人間と AI エージェントの両方が CLI を使える | 達成 | `--json`、終了コード、非対話、stdin、SKILL.md |
 | 7. 保存済み原本でネットワーク無しに再処理・テスト | 達成 | `tests/fixtures/raw/`、`--offline` |
+
+## 4.1 P2（収集元の拡張）で追加した要件
+
+- 低温物性（4–300 K）を曲線フィット係数として取り込めること。
+- 係数は**物性値ではない**ため、値として扱わないこと。値は `evaluate` で計算し、
+  相関式 ID・温度・適合誤差・丸めを `derivation` に残すこと。
+- 式が一意に決まらない・未対応の形のときは、係数だけ保存して**評価を拒否**すること。
 
 ## 5. スコープ外（MVP では実装しない）
 

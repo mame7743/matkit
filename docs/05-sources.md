@@ -25,6 +25,22 @@
 保存物（原本 HTML）は CC BY-SA の派生物なので、`MaterialDocument.raws[].license` に
 帰属を保持し、`matkit inspect` が引用文を出す。
 
+### nist_trc — NIST Cryogenic Technologies (TRC)
+
+| 項目 | 内容 |
+| --- | --- |
+| 一覧 | `https://trc.nist.gov/cryogenics/materials/materialproperties.htm`（41 材料） |
+| 銅 | `https://trc.nist.gov/cryogenics/materials/OFHC%20Copper/OFHC_Copper_rev1.htm` |
+| ライセンス | 米国政府の著作物（`public-domain-us-government`）。帰属: NIST Cryogenic Technologies (TRC) |
+| 免責 | NIST はデータの正確性を保証しない（原文の免責事項）。matkit は注意書きを `license.notes` に保持 |
+| robots.txt | **404（制限の宣言なし）**。実測して「empty (no restrictions declared)」として記録 |
+| アクセス方針 | `min_interval_s: 2.0`、UA は wikipedia と同じ形式 |
+| 内容 | **曲線フィット係数**（`a`–`i`、適用温度範囲、適合誤差）。物性値そのものではない |
+| 取得対象 | OFHC Copper（RRR=50/100/150/300/500 の熱伝導率、比熱、線膨張率）、304 Stainless、Aluminum 6061-T6 ほか |
+| 注意 | ページはバイト安定ではない（Cloudflare の nonce が毎回変わる）。同じ URL でも raw_id が変わりうる |
+
+`matkit evaluate` で計算した値は導出値として扱う（`derivation`）。実測値と混ぜない。
+
 ### file — 手元の CSV / HTML
 
 | 項目 | 内容 |
@@ -44,15 +60,6 @@
 | 用途 | 利用者が「この URL は使ってよい」と判断した資料 |
 
 ## 2. 保留（調査継続）
-
-### NIST TRC 低温物性（`trc.nist.gov/cryogenics/materials/…`）
-
-- robots.txt: 404（制限の宣言なし）。米国政府著作物で扱いやすい。
-- **ただし内容は曲線フィット係数**（`a`,`b`,…,`i` と `4K–300K` の適用範囲）であり、
-  物性値そのものではない。物性値にするには係数から曲線を評価する計算が必要で、
-  「抽出」と「評価」を分ける設計（`fit` 相当）が要る。
-- MVP では取得しない。HTML テーブル抽出器（`UNITS` 行を持つ横長テーブル）を
-  追加したうえで、`fit_coefficients` という別種のレコードとして扱うのが筋。
 
 ### NIMS Materials Data Repository（`mdr.nims.go.jp`）
 
