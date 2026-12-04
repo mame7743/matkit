@@ -61,6 +61,7 @@ CLI では `--out copper.json` 等で材料文書を保存する。材料文書�
 | [docs/07-plan.md](docs/07-plan.md) | 現状との差分、改訂 P0–P2、未決定事項と技術リスク |
 | [docs/08-source-registry.md](docs/08-source-registry.md) | 到達性・利用条件・収録・実装・採用を分離する Registry 設計と再評価 |
 | [docs/09-coverage.md](docs/09-coverage.md) | 不足物性の管理、比較、人による確認と出典付き出力の設計 |
+| [docs/10-gui-design.md](docs/10-gui-design.md) | ローカルの調査・設定 GUI の画面、保存、実行、段階導入の設計（未実装） |
 | [schemas/](schemas/) | JSON Schema（材料文書・原本メタデータ） |
 | [skills/matkit-material-research/](skills/matkit-material-research/SKILL.md) | AI エージェント向けの操作手順 |
 

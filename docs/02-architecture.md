@@ -217,3 +217,7 @@ print(document.report.errors, document.report.warnings)
 ### LLM as Operator（MVP）
 
 既存の [Agent Skill](../skills/matkit-material-research/SKILL.md) と CLI を利用する。エージェントは JSON と終了コードから、収集元・資料・不足物性を調べ、調査計画と候補を提示し、比較と出典付き報告を行う。人も同じ機能を使え、LLM API は不要。原本へのアクセス、外部送信、採用はエージェントの判断だけで有効にしない。LLM as Extractor、MCP、RAG は独立した後続拡張。
+
+### ローカルの調査・設定 GUI（任意・未実装）
+
+[GUI 詳細設計](10-gui-design.md)。CLI と同じ Python の処理・ストア・`unit` を利用する別の操作面とし、CLI の表示テキストを解析する実装にはしない。閲覧、設定変更、取得・検証の実行を分け、GUI を導入しなくても CLI / Python API を利用できる。
