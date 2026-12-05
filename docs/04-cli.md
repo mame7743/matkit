@@ -167,6 +167,7 @@ PySide6 が無い場合は終了コード 6 と導入方法（`uv sync --extra q
 | `--profile` | プロファイル ID（`matkit qt` の調査設定で作る） |
 | `--network` | `deny`（既定。ネットワークを使わない）/ `adopted-only`（宣言済みの収集元だけ） |
 | `--budget-fetches` | 取得の上限回数（既定 0）。`adopted-only` でも上限に達すると `budget_exhausted` で拒否 |
+| `--report-approval` | `auto`（既定。そのまま完了）/ `human`（結果案の確認待ちにする） |
 | `--run-id` | Run ID（省略時は日時＋プロファイル名） |
 
 実行するステップ（固定・決定論）:
@@ -183,6 +184,12 @@ PySide6 が無い場合は終了コード 6 と導入方法（`uv sync --extra q
 
 終了コード: 0 = 完了 / 3 = 入力の誤り（未知プロファイル・原本も文書も無い・文書が読めない）/
 4 = ネットワーク方針で拒否 / 5 = 抽出の失敗 / 6 = `unit` の問題。
+
+### `matkit run decide RUN_ID (--approve | --reject) --reason TEXT`
+
+承認待ち（`awaiting_human`）の Run に人の判断を記録する。`--reason` は必須。
+承認で `succeeded`、却下で `aborted` になり、判断は `run.json` の `decisions` と
+`events.jsonl`（`decision.recorded`）に残る。**採用の判断ではない**（A2 で扱う）。
 
 ### `matkit run status RUN_ID [--json]`
 

@@ -49,7 +49,7 @@ def _row_texts(table, row: int) -> list[str]:
 
 def test_tabs_and_status(window) -> None:
     labels = [window.tabs.tabText(index) for index in range(window.tabs.count())]
-    assert labels == ["調査", "材料", "収集元", "調査設定", "AI エージェント", "環境設定"]
+    assert labels == ["文書", "材料", "収集元", "調査設定", "AI エージェント", "環境設定"]
     assert "store:" in window.status_label.text()
     assert "通信しない" in window.status_label.text()
 
@@ -166,3 +166,94 @@ def test_qt_command_guards_missing_documents(tmp_path: Path) -> None:
     )
     assert result.exit_code == 3
     assert "document not found" in result.stdout
+
+
+# --- A1: Run 画面 ---
+
+
+def test_window_has_run_and_studio_modes(window) -> None:
+    assert window.stack.count() == 2
+    assert window.stack.currentIndex() == 0, "起動時は Run"
+    labels = [window.tabs.tabText(index) for index in range(window.tabs.count())]
+    assert labels[0] == "文書"
+    assert "収集元" in labels
+
+    window.show_mode(1)
+    assert window.stack.currentIndex() == 1
+    assert window.studio_mode_button.isChecked()
+    window.show_mode(0)
+    assert window.run_mode_button.isChecked()
+
+
+def test_run_view_runs_a_profile_and_shows_artifacts(window) -> None:
+    run_view = window.run_view
+    assert run_view.profile_combo.count() >= 1
+    index = run_view.profile_combo.findData("copper-study")
+    assert index >= 0
+    run_view.profile_combo.setCurrentIndex(index)
+    run_view.approval_combo.setCurrentIndex(run_view.approval_combo.findData("auto"))
+    assert "copper" in run_view.goal_summary.text()
+
+    run_view.start_run_now()
+    run = run_view.engine.run
+
+    assert run.status == "succeeded"
+    assert run_view.step_table.rowCount() == 6
+    assert run_view.value_table.rowCount() > 0
+    assert "要求物性ごとの件数" in run_view.report_view.toPlainText()
+    assert run_view.log_view.toPlainText().strip()
+    assert run_view.document_table.rowCount() >= 1
+    assert run_view.inbox.isHidden()
+
+    # 値の行を選ぶと根拠（原値・出典）が出る
+    run_view.value_table.selectRow(0)
+    texts = [label.text() for label in run_view.detail.findChildren(QLabel) if label.text()]
+    assert any("原値" in text or "出典" in text or "抽出箇所" in text for text in texts)
+
+
+def test_run_view_approval_inbox(window) -> None:
+    run_view = window.run_view
+    run_view.profile_combo.setCurrentIndex(run_view.profile_combo.findData("copper-study"))
+    run_view.approval_combo.setCurrentIndex(run_view.approval_combo.findData("human"))
+    run_view.start_run_now()
+
+    assert run_view.engine.run.status == "awaiting_human"
+    assert not run_view.inbox.isHidden()
+    assert window.pending_label.text() == "承認待ち 1"
+
+    # 理由なしでは記録できない
+    from matkit.agent.run import RunError
+
+    run_view.reason_edit.setText("")
+    with pytest.raises(RunError):
+        run_view.engine.resolve_approval(True, reason="")
+
+    run_view.reason_edit.setText("内容を確認した")
+    run_view._decide(True)
+    assert run_view.engine.run.status == "succeeded"
+    assert run_view.inbox.isHidden()
+    assert window.pending_label.text() == ""
+    assert run_view.engine.run.decisions[0].verdict == "approved"
+
+
+def test_run_view_pause_and_abort(window) -> None:
+    run_view = window.run_view
+    run_view.profile_combo.setCurrentIndex(run_view.profile_combo.findData("copper-study"))
+    run_view.approval_combo.setCurrentIndex(run_view.approval_combo.findData("auto"))
+
+    # 一時停止 → 再開で最後まで進む
+    assert run_view.prepare_run() is not None
+    run_view.engine.request_pause()
+    run_view.run_now()
+    assert run_view.engine.run.status == "paused"
+    run_view.engine.resume()
+    run_view.run_now()
+    assert run_view.engine.run.status == "succeeded"
+    types = [event["type"] for event in run_view.engine.events()]
+    assert "run.paused" in types and "run.resumed" in types
+
+    # 中止は次のステップ境界で効く
+    assert run_view.prepare_run() is not None
+    run_view.engine.request_abort()
+    run_view.run_now()
+    assert run_view.engine.run.status == "aborted"

@@ -211,10 +211,32 @@ matkit run export <run_id> --format json|markdown
 | 段階 | 作業 | 受け入れ条件 |
 | --- | --- | --- |
 | **A0 実行基盤（実装済み）** | `runs/` ストア、Run/Event モデル、ツール登録（分類・ポリシー）、`scripted` エージェント、`matkit run start/status/list/events` | 保存済み fixture だけで「目標→計画→（オフライン）抽出→評価→正規化→検査→報告案」まで完走。ネットワークなし・LLM なし。events.jsonl から状態を再計算できる |
-| **A1 Run UI** | Qt を Run 画面中心へ（目標バー・計画・ログ・根拠・承認インボックス）。既存の閲覧は右ペインへ | 銅の Run を開始→停止→再開→承認→完了まで GUI で操作。値カードから根拠へ 1 操作。900px で崩れない |
+| **A1 Run UI（実装済み）** | Qt を Run 画面中心へ（目標バー・計画・ログ・根拠・承認インボックス）。既存の閲覧は Studio 側へ | 銅の Run を開始→一時停止→再開→中止→承認→完了まで GUI で操作。値カードから根拠へ 1 操作 |
 | **A2 証拠と判断** | Coverage / Compare の算定（P1a）をツール化して UI に統合、人の判断記録（P1b） | 不足理由が Run の報告に載る。採用は人の操作だけで記録され、内容変更で失効する |
 | **A3 外部エージェント** | `run next/apply` の JSON 契約、Agent Skill の更新、契約テスト | 外部エージェントが CLI だけで Run を進め、GUI で経過と承認が見える |
 | **A4 LLM（任意）** | LLM アダプタ、送信許可 UI、監査ログ、モデル設定 | 承認した範囲だけ送信。値は Observation 由来のみ。無効化しても A0–A3 が動く |
+
+### A1 の実装メモ（2026-12-05）
+
+Qt の主画面を Run にした（`matkit.qt.run_view`、`matkit qt` 起動時は Run モード）。
+
+| 実装 | 内容 |
+| --- | --- |
+| モード切替 | ヘッダー左の `Run` / `Studio`（`Ctrl+1` / `Ctrl+2`）。Studio は 文書・材料・収集元・調査設定・AI エージェント・環境設定 |
+| 目標バー | プロファイル（材料・必要物性・許容値種別を表示）、ネットワーク方針、取得上限、結果案の承認（auto / human）、`[実行][一時停止][再開][中止]` |
+| 計画 | 6 ステップの状態と詳細（skip の理由も表示） |
+| 実行ログ | 人・エージェント・ツール呼び出しを区別し、`events.jsonl` を 250ms ごとに追記表示（自動スクロール） |
+| 成果物 | 「値と根拠」（Run の資料に限定。行選択で原値・出典・locator・検査へ）、「結果案」（report.md）、「資料」 |
+| 承認 | 結果案を出した後に `awaiting_human`。理由必須で `承認して完了` / `却下して中止`。決定は `decisions` に残る |
+
+エンジンの追加（A1 で必要になった分）:
+
+- `request_pause()` / `resume()` / `request_abort()`: ステップ境界で効く。状態は `paused` / `aborted` として残る
+- `request_approval()` / `resolve_approval()`: 人の判断待ちと決定の記録（採用判断ではない）
+- `RunPolicy.report`: `auto`（CLI 既定） / `human`（UI 既定）
+- CLI: `--report-approval auto|human`、`matkit run decide RUN_ID --approve|--reject --reason …`
+
+制約: 実行は 1 Run ずつ。承認の対象は A1 では「結果案の確認」だけで、Export（G3）と採用（G4）は未実装。
 
 ### A0 の実装メモ（2026-12-05）
 

@@ -50,10 +50,15 @@
 
 ### 3.1.1 現行画面（Qt）
 
-**図 1: 調査（1280×860、導出値を選択）** — 右ペインに根拠が出る一方、左の
+**図 1: Run（1280×860）** — 目標バー・計画・実行ログ・成果物・承認インボックス。
+以前の「調査」タブは A1 で Studio の「文書」タブへ移した（図 2 以降）。
+
+![Qt Run 画面](images/ui/qt-run.png)
+
+**図 1b: 文書（Studio、1280×860、導出値を選択）** — 右ペインに根拠が出る一方、左の
 「ファイル・SHA-256・検査」が本文と同じ強さで並び、条件・種別の列は狭幅で隠れる。
 
-![Qt 調査画面](images/ui/qt-study.png)
+![Qt 文書画面](images/ui/qt-study.png)
 
 **図 2: 材料（1280×860）** — 1 セルに「材料名＋キー＋カタログ」「文書一覧」「必要 8 項目の段落」を
 詰めており、行が高い。比較のための表になっていない。
@@ -246,7 +251,8 @@ Run 中心への移行（A0–A1）が入る場合、U1–U4 の画面作業は 
 
 | 図 | ファイル | 内容 |
 | --- | --- | --- |
-| 1 | [qt-study.png](images/ui/qt-study.png) | Qt 調査（1280×860、導出値を選択） |
+| 1 | [qt-run.png](images/ui/qt-run.png) | Qt Run（1280×860、結果案と承認） |
+| 1b | [qt-study.png](images/ui/qt-study.png) | Qt 文書（Studio、1280×860、導出値を選択） |
 | 2 | [qt-materials.png](images/ui/qt-materials.png) | Qt 材料（1280×860） |
 | 3 | [qt-sources.png](images/ui/qt-sources.png) | Qt 収集元（1280×860） |
 | 4 | [qt-profile.png](images/ui/qt-profile.png) | Qt 調査設定（1280×860） |

@@ -40,11 +40,16 @@ class Budget(Strict):
 
 
 class RunPolicy(Strict):
-    """Run の実行ポリシー。承認が要る操作は `approve` とし、エージェントは実行できない。"""
+    """Run の実行ポリシー。
+
+    承認が要る操作は `approve` / `human` とし、エージェントは実行できない。
+    """
 
     network: NetworkPolicy = "deny"
     write: Literal["auto"] = "auto"
     export: Literal["approve"] = "approve"
+    #: 結果案を出した後に人の確認を挟むか（A1 の承認インボックス）
+    report: Literal["auto", "human"] = "auto"
     budget: Budget = Field(default_factory=Budget)
 
 
@@ -88,6 +93,15 @@ class ActionRecord(Strict):
     duration_ms: int | None = None
 
 
+class PendingApproval(Strict):
+    """人の判断待ち。UI の承認インボックスに出す。"""
+
+    id: str
+    kind: str
+    summary: str
+    requested_at: datetime = Field(default_factory=utc_now)
+
+
 class DecisionRecord(Strict):
     """人の判断（A0 では記録のみ。採用は A2）。"""
 
@@ -109,6 +123,7 @@ class Run(Open):
     steps: list[Step] = Field(default_factory=list)
     actions: list[ActionRecord] = Field(default_factory=list)
     decisions: list[DecisionRecord] = Field(default_factory=list)
+    pending: PendingApproval | None = None
     artifacts: dict[str, str] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
     error: dict[str, str] | None = None
@@ -155,6 +170,7 @@ class Run(Open):
                 for action in self.actions
             ],
             "artifacts": dict(self.artifacts),
+            "pending": self.pending.model_dump(mode="json") if self.pending else None,
             "decisions": [decision.model_dump(mode="json") for decision in self.decisions],
             "notes": list(self.notes),
             "error": self.error,

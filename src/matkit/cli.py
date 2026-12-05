@@ -828,6 +828,11 @@ def run_start(
         help="deny（ネットワークを使わない） / adopted-only（宣言済みの収集元だけ）",
     ),
     budget_fetches: int = typer.Option(0, "--budget-fetches", help="取得の上限回数"),
+    report_approval: str = typer.Option(
+        "auto",
+        "--report-approval",
+        help="auto（そのまま完了） / human（結果案の確認待ちにする）",
+    ),
     run_id: str | None = typer.Option(None, "--run-id", help="Run ID（省略時は日時から生成）"),
     json_out: bool = JSON_OPTION,
     store: str | None = STORE_OPTION,
@@ -846,6 +851,7 @@ def run_start(
             network="deny" if network == "deny" else "adopted_only",
             budget_fetches=budget_fetches,
             run_id=run_id,
+            report_approval=report_approval,
         )
         run_scripted(engine)
         run = engine.run
@@ -871,6 +877,34 @@ def run_start(
         typer.echo(_render_run(run))
         if run.artifacts.get("json"):
             typer.echo(f"report     : {run.artifacts['json']}")
+    raise typer.Exit(_run_exit_code(run))
+
+
+@run_app.command("decide")
+def run_decide(
+    run_id: str = typer.Argument(..., help="Run ID"),
+    approve: bool = typer.Option(False, "--approve", help="承認して完了する"),
+    reject: bool = typer.Option(False, "--reject", help="却下して中止する"),
+    reason: str = typer.Option(..., "--reason", help="判断の理由（必須）"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """承認待ちの Run に、人の判断を記録する（採用の判断ではない）。"""
+    try:
+        if approve == reject:
+            raise UsageError("--approve か --reject のどちらかを指定する")
+        settings = _settings(store)
+        engine = RunEngine.load(settings, run_id)
+        run = engine.resolve_approval(approve, reason=reason)
+    except MatkitError as exc:
+        _die("run decide", exc, json_out)
+
+    payload = {"run": run.summary()}
+    if json_out:
+        _print_json(_envelope("run decide", payload))
+    else:
+        typer.echo(_render_run(run))
+        typer.echo(f"decision   : {run.decisions[-1].verdict} — {run.decisions[-1].reason}")
     raise typer.Exit(_run_exit_code(run))
 
 

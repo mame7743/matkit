@@ -15,7 +15,9 @@ from typing import Any
 from matkit.agent.models import (
     ActionRecord,
     AgentInfo,
+    DecisionRecord,
     Goal,
+    PendingApproval,
     Run,
     RunPolicy,
     Step,
@@ -27,6 +29,14 @@ from matkit.errors import DataError, MatkitError
 from matkit.models import utc_now
 from matkit.store import dump_json, load_json
 from matkit.workspace import Workspace, WorkspaceError
+
+
+class RunPaused(Exception):
+    """一時停止でスクリプトを抜ける（状態は run.json に残っている）。"""
+
+
+class RunAborted(Exception):
+    """中止でスクリプトを抜ける。"""
 
 
 class RunError(MatkitError):
@@ -53,6 +63,8 @@ class RunEngine:
             workspace=workspace,
             documents_dir=settings.store.documents_dir,
         )
+        self._pause_requested = False
+        self._abort_requested = False
         self._fetches_used = sum(
             1 for action in run.actions if action.tool == "fetch" and action.status == "succeeded"
         )
@@ -68,12 +80,17 @@ class RunEngine:
         budget_fetches: int = 0,
         run_id: str | None = None,
         agent: AgentInfo | None = None,
+        report_approval: str = "auto",
     ) -> RunEngine:
         workspace = Workspace(settings=settings, documents_paths=[])
         profile = _load_profile(workspace, profile_id)
         requirements, basis = _requirements_of(profile)
         policy = RunPolicy.model_validate(
-            {"network": network, "budget": {"fetches": budget_fetches}}
+            {
+                "network": network,
+                "budget": {"fetches": budget_fetches},
+                "report": report_approval,
+            }
         )
         run_identifier = run_id or _new_run_id(profile_id)
         run = Run(
@@ -143,6 +160,100 @@ class RunEngine:
             if line.strip():
                 last = int(json.loads(line)["seq"])
         return last
+
+    # --- 人の操作（一時停止・中止・承認） ---
+    def request_pause(self) -> None:
+        """次のステップ境界で止める。実行中でなければ何もしない。"""
+        self._pause_requested = True
+
+    def request_abort(self) -> None:
+        self._abort_requested = True
+        self._pause_requested = False
+
+    def resume(self) -> None:
+        """一時停止・承認待ちから再開できる状態にする（スクリプトの再実行は呼び出し側）。"""
+        self._pause_requested = False
+        self._abort_requested = False
+        if self.run.status == "paused":
+            self.run.status = "running"
+            self._write()
+            self._event("run.resumed", {})
+
+    @property
+    def abort_requested(self) -> bool:
+        return self._abort_requested
+
+    def checkpoint(self, step_id: str) -> None:
+        """ステップ開始時に呼ぶ。中止・一時停止をここで反映する。"""
+        if self._abort_requested:
+            step = self.run.step(step_id)
+            step.status = "skipped"
+            step.detail = "中止された"
+            self._write()
+            self._event("run.aborted", {"step": step_id})
+            raise RunAborted()
+        if self._pause_requested:
+            self.run.status = "paused"
+            self._write()
+            self._event("run.paused", {"step": step_id})
+            raise RunPaused()
+
+    def request_approval(self, kind: str, summary: str) -> str:
+        """人の判断待ちにする。`resolve_approval` で結論が出るまで Run は止まる。"""
+        approval_id = f"p{len(self.run.decisions) + 1}"
+        self.run.pending = PendingApproval(id=approval_id, kind=kind, summary=summary)
+        self.run.status = "awaiting_human"
+        self._write()
+        self._event(
+            "approval.requested",
+            {"approval": approval_id, "kind": kind, "summary": summary},
+        )
+        return approval_id
+
+    def resolve_approval(
+        self,
+        approve: bool,
+        *,
+        reason: str,
+        reviewer: str = "local",
+        scope: str | None = None,
+    ) -> Run:
+        """承認・却下を記録して Run を終える（A1 は結果案の確認のみ）。"""
+        pending = self.run.pending
+        if pending is None:
+            raise RunError(
+                "this run has no pending approval",
+                hint="`matkit run status` で確認する",
+            )
+        if not reason.strip():
+            raise RunError("a reason is required", hint="承認・却下の理由を書く")
+        decision = DecisionRecord(
+            id=f"d{len(self.run.decisions) + 1}",
+            scope=scope or pending.kind,
+            verdict="approved" if approve else "rejected",
+            reason=reason.strip(),
+        )
+        self.run.decisions.append(decision)
+        self.run.pending = None
+        self._write()
+        self._event(
+            "decision.recorded",
+            {
+                "decision": decision.id,
+                "approval": pending.id,
+                "verdict": decision.verdict,
+                "reason": decision.reason,
+                "reviewer": reviewer,
+            },
+        )
+        self.run.status = "succeeded" if approve else "aborted"
+        self.run.updated_at = utc_now()
+        self._write()
+        self._event(
+            "run.finished",
+            {"status": self.run.status, "error": self.run.error},
+        )
+        return self.run
 
     # --- 計画 ---
     def set_plan(self, steps: list[Step]) -> None:
@@ -349,8 +460,10 @@ def list_runs(settings: Settings) -> list[Run]:
 
 
 __all__ = [
+    "RunAborted",
     "RunEngine",
     "RunError",
+    "RunPaused",
     "ToolError",
     "list_runs",
     "load_run",

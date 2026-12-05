@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from matkit.agent.models import Step
-from matkit.agent.run import RunEngine
+from matkit.agent.run import RunAborted, RunEngine, RunPaused
 
 PLAN = (
     Step(id="s1", title="収集元と保存済み文書を確認"),
@@ -22,8 +22,15 @@ PLAN = (
 
 
 def run(engine: RunEngine) -> None:
-    """Run を最後まで進める。失敗はステップ単位で記録し、Run を failed にする。"""
-    engine.set_plan(list(PLAN))
+    """Run を進める。完了済みのステップは飛ばすので、一時停止・承認待ちから再開できる。
+
+    失敗はステップ単位で記録し、Run を failed にする。中止は `aborted`。
+    """
+    if not engine.run.steps:
+        # PLAN の Step を共有しない（Run ごとに独立した状態を持たせる）
+        engine.set_plan([step.model_copy(deep=True) for step in PLAN])
+    elif engine.run.status == "draft":
+        engine.run.status = "running"
     try:
         documents = _step_sources_and_documents(engine)
         _step_extract(engine, documents)
@@ -31,11 +38,40 @@ def run(engine: RunEngine) -> None:
         _step_normalize(engine)
         _step_check(engine)
         _step_report(engine)
+    except RunPaused:
+        return
+    except RunAborted:
+        engine.finish("aborted", error={"code": "aborted", "message": "中止された"})
+        return
     except _Abort as abort:
         engine.run.error = abort.error
         engine.finish("failed", error=abort.error)
         return
+
+    if engine.run.pending is not None or engine.run.status == "awaiting_human":
+        return
+    if engine.run.goal.policy.report == "human" and engine.run.status == "running":
+        engine.request_approval(
+            "finish_report",
+            "結果案を確認して Run を完了してよいか（採否は別。Coverage は未実装）",
+        )
+        return
     engine.finish("succeeded")
+
+
+def _documents_after(engine: RunEngine) -> list[dict[str, Any]]:
+    """s1 を飛ばしたときの文書一覧（スキップ済みでも後続が必要とする）。"""
+    return [entry.summary() for entry in engine.workspace.documents() if entry.document]
+
+
+def _previous(engine: RunEngine, step_id: str) -> None:
+    """スキップしたステップは何もせず戻る。"""
+    return None
+
+
+def _skip_if_done(engine: RunEngine, step_id: str) -> bool:
+    step = engine.run.step(step_id)
+    return step.status in {"succeeded", "skipped"}
 
 
 class _Abort(Exception):
@@ -51,6 +87,9 @@ def _fail(engine: RunEngine, step_id: str, detail: str, error: dict[str, str]) -
 
 def _step_sources_and_documents(engine: RunEngine) -> list[dict[str, Any]]:
     step_id = "s1"
+    if _skip_if_done(engine, step_id):
+        return _documents_after(engine)
+    engine.checkpoint(step_id)
     engine.begin_step(step_id)
     sources = engine.call_tool("sources.list", {}, step_id=step_id)
     if sources.status != "succeeded":
@@ -92,6 +131,9 @@ def _step_sources_and_documents(engine: RunEngine) -> list[dict[str, Any]]:
 
 def _step_extract(engine: RunEngine, documents: list[dict[str, Any]]) -> None:
     step_id = "s2"
+    if _skip_if_done(engine, step_id):
+        return
+    engine.checkpoint(step_id)
     engine.begin_step(step_id)
     if documents:
         engine.finish_step(
@@ -131,6 +173,9 @@ def _step_extract(engine: RunEngine, documents: list[dict[str, Any]]) -> None:
 def _step_evaluate(engine: RunEngine) -> None:
     """要求温度があるときだけ、未評価の相関式を評価する（決定論）。"""
     step_id = "s3"
+    if _skip_if_done(engine, step_id):
+        return _previous(engine, step_id)
+    engine.checkpoint(step_id)
     engine.begin_step(step_id)
     temperatures = _requirement_temperatures(engine)
     if not temperatures:
@@ -200,6 +245,9 @@ def _needs_evaluation(document: Any, temperatures: list[str]) -> bool:
 
 def _step_normalize(engine: RunEngine) -> None:
     step_id = "s4"
+    if _skip_if_done(engine, step_id):
+        return _previous(engine, step_id)
+    engine.checkpoint(step_id)
     engine.begin_step(step_id)
     targets = _documents(engine, require="normalize")
     if not targets:
@@ -230,6 +278,9 @@ def _step_normalize(engine: RunEngine) -> None:
 
 def _step_check(engine: RunEngine) -> None:
     step_id = "s5"
+    if _skip_if_done(engine, step_id):
+        return _previous(engine, step_id)
+    engine.checkpoint(step_id)
     engine.begin_step(step_id)
     targets = _documents(engine, require="check")
     if not targets:
@@ -261,6 +312,9 @@ def _step_check(engine: RunEngine) -> None:
 
 def _step_report(engine: RunEngine) -> None:
     step_id = "s6"
+    if _skip_if_done(engine, step_id):
+        return _previous(engine, step_id)
+    engine.checkpoint(step_id)
     engine.begin_step(step_id)
     summary = engine.call_tool(
         "library.summary",

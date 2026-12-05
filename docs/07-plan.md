@@ -35,7 +35,7 @@
 段階的に移す。A0（Run モデル・ツール・内蔵 scripted エージェントを CLI で）→ A1（Qt を Run 画面
 中心へ）→ A2（Coverage/Compare と人の判断）→ A3（外部エージェント `run next/apply`）→
 A4（LLM アダプタ・任意）。**LLM 無しで A0–A3 が完走する**ことを制約にする。
-A0（Run 基盤・ツール・scripted・`matkit run`）は実装済み。
+A0（Run 基盤・ツール・scripted・`matkit run`）と A1（Qt の Run 画面・承認・一時停止）は実装済み。
 
 資産管理（ライブラリ検索・ソースポリシー・スキル・プロンプト）は
 [13-ai-assets-design.md](13-ai-assets-design.md) の B0–B4 として、A0–A1 の後ろに段階的に足す。

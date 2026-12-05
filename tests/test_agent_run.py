@@ -331,3 +331,147 @@ def test_cli_run_failure_exit_code(tmp_path: Path) -> None:
     assert payload["ok"] is True  # 実行は記録済み。Run の失敗は warnings で示す
     assert payload["data"]["run"]["status"] == "failed"
     assert payload["warnings"][0]["code"] == "run_failed"
+
+
+# --- A1: 一時停止・再開・中止・承認 ---
+
+
+def test_plan_is_not_shared_between_runs(raw_store: Settings) -> None:
+    from matkit.agent.scripted import PLAN
+
+    _run(raw_store, run_id="share-1")
+    assert {step.status for step in PLAN} == {"pending"}, "PLAN を Run 間で共有しない"
+
+
+def test_pause_and_resume_keeps_completed_steps(raw_store: Settings) -> None:
+    engine = RunEngine.create(raw_store, profile_id="copper-nist", run_id="pause-1")
+    engine.request_pause()
+    run_scripted(engine)
+    assert engine.run.status == "paused"
+    assert engine.run.steps[0].status == "pending"
+
+    engine.resume()
+    run_scripted(engine)
+    assert engine.run.status == "succeeded"
+    assert all(step.status in {"succeeded", "skipped"} for step in engine.run.steps)
+    # 2 回目は完了済みステップを飛ばす（抽出が重複しない）
+    assert sum(1 for action in engine.run.actions if action.tool == "extract") == 1
+    types = [event["type"] for event in engine.events()]
+    assert "run.paused" in types and "run.resumed" in types
+
+
+def test_abort_stops_before_the_next_step(raw_store: Settings) -> None:
+    engine = RunEngine.create(raw_store, profile_id="copper-nist", run_id="abort-1")
+    engine.request_abort()
+    run_scripted(engine)
+    assert engine.run.status == "aborted"
+    assert engine.run.error["code"] == "aborted"
+    assert engine.run.steps[0].status == "skipped"
+
+
+def test_report_approval_waits_for_a_human(demo_store: Settings) -> None:
+    engine = RunEngine.create(
+        demo_store,
+        profile_id="copper-study",
+        run_id="approve-1",
+        report_approval="human",
+    )
+    run_scripted(engine)
+    assert engine.run.status == "awaiting_human"
+    assert engine.run.pending is not None
+    assert engine.run.pending.kind == "finish_report"
+    assert engine.run.artifacts["json"]
+
+    engine.resolve_approval(True, reason="内容を確認した")
+    assert engine.run.status == "succeeded"
+    assert engine.run.pending is None
+    assert engine.run.decisions[0].verdict == "approved"
+    types = [event["type"] for event in engine.events()]
+    assert "approval.requested" in types and "decision.recorded" in types
+
+
+def test_rejection_aborts_the_run(demo_store: Settings) -> None:
+    engine = RunEngine.create(
+        demo_store,
+        profile_id="copper-study",
+        run_id="reject-1",
+        report_approval="human",
+    )
+    run_scripted(engine)
+    engine.resolve_approval(False, reason="条件が不明な値を含む")
+    assert engine.run.status == "aborted"
+    assert engine.run.decisions[0].verdict == "rejected"
+
+
+def test_approval_requires_a_reason_and_a_pending_request(demo_store: Settings) -> None:
+    engine = RunEngine.create(demo_store, profile_id="copper-study", run_id="nopending")
+    run_scripted(engine)
+    with pytest.raises(RunError):
+        engine.resolve_approval(True, reason="x")
+
+    waiting = RunEngine.create(
+        demo_store, profile_id="copper-study", run_id="bare", report_approval="human"
+    )
+    run_scripted(waiting)
+    with pytest.raises(RunError):
+        waiting.resolve_approval(True, reason="  ")
+
+
+def test_cli_run_decide(demo_store: Settings) -> None:
+    from typer.testing import CliRunner
+
+    from matkit.cli import app
+
+    runner = CliRunner()
+    store = str(demo_store.store_root)
+    started = runner.invoke(
+        app,
+        [
+            "run",
+            "start",
+            "--profile",
+            "copper-study",
+            "--store",
+            store,
+            "--run-id",
+            "cli-approve",
+            "--report-approval",
+            "human",
+            "--json",
+        ],
+        catch_exceptions=False,
+    )
+    assert started.exit_code == 0
+    assert json.loads(started.stdout)["data"]["run"]["status"] == "awaiting_human"
+
+    decided = runner.invoke(
+        app,
+        [
+            "run",
+            "decide",
+            "cli-approve",
+            "--approve",
+            "--reason",
+            "確認した",
+            "--store",
+            store,
+            "--json",
+        ],
+        catch_exceptions=False,
+    )
+    assert decided.exit_code == 0, decided.stdout
+    payload = json.loads(decided.stdout)["data"]["run"]
+    assert payload["status"] == "succeeded"
+    assert payload["decisions"][0]["verdict"] == "approved"
+
+
+def test_report_approval_survives_a_second_scripted_run(demo_store: Settings) -> None:
+    """承認待ちの Run を再度 scripted に渡しても、完了に倒さない（二重起動の防御）。"""
+    engine = RunEngine.create(
+        demo_store, profile_id="copper-study", run_id="twice", report_approval="human"
+    )
+    run_scripted(engine)
+    assert engine.run.status == "awaiting_human"
+    run_scripted(engine)
+    assert engine.run.status == "awaiting_human"
+    assert engine.run.pending is not None

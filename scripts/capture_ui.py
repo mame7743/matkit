@@ -42,6 +42,18 @@ def capture(store: Path, out: Path, *, width: int, height: int, narrow: tuple[in
     window.show()
     app.processEvents()
 
+    # Run 画面（プロファイルを選び、結果案まで進めた状態）
+    run_view = window.run_view
+    if run_view.profile_combo.count():
+        run_view.approval_combo.setCurrentIndex(run_view.approval_combo.findData("auto"))
+        run_view.start_run_now()
+        app.processEvents()
+        if run_view.value_table.rowCount():
+            run_view.value_table.selectRow(0)
+        app.processEvents()
+        _save(window, out / "qt-run.png", width)
+        window.show_mode(1)
+
     for index, name in enumerate(TABS):
         window.tabs.setCurrentIndex(index)
         app.processEvents()
