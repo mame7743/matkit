@@ -212,6 +212,24 @@ Run の一覧（新しい順）と、追記のみのイベントログ（`seq` �
 - 不足は調査結果であり失敗ではない（終了コード 0）。未知プロファイルは 2、プロファイルの
   内容が不正（未知の版・温度単位の誤りなど）は 3。
 
+### `matkit review verify|decide|list`
+
+原本照合と用途別採用を追記する（[09](09-coverage.md) §3）。**元の文書は変更しない**。
+
+```
+matkit review verify RECORD_ID [--document DOC] [--outcome matches|partially_matches|does_not_match]
+                     [--method human|deterministic_quote_match] --actor NAME [--note TEXT]
+matkit review decide RECORD_ID --profile ID --decision adopt|reject|hold
+                     [--purpose TEXT] [--rights-basis TEXT] --reason TEXT --actor NAME [--note TEXT]
+matkit review list [--record RECORD_ID]
+```
+
+- 記録は `reviews/verifications.jsonl` / `reviews/decisions.jsonl` に追記する。上書き・削除はしない。
+- `adopt` は照合済み（`outcome=matches`）の観測でだけ作れる。`--purpose` と `--rights-basis` は必須。
+- 記録は観測の内容指紋（値・条件・正規化結果・出典）とプロファイル `revision` に結び付く。
+  変われば Coverage は `review_stale` として失効させ、`verified` / `accepted` に数えない。
+- 未知レコード・未照合の採用・必須引数の欠落は終了コード 3。
+
 ### `matkit batch plan|run|list|status|digest`
 
 差分駆動バッチ（[14](14-batch-plan.md)）。**plan** は Target（プロファイル）とストアの差分を

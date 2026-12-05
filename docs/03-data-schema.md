@@ -25,6 +25,9 @@ matkit schema --kind raw      > schemas/raw.schema.json
 │   └── copper-nist.json                  材料文書（`--out` の出力先の例。GUI も一覧する）
 ├── studies/
 │   └── copper-study/profile.json         調査プロファイル（要求条件・草案版 0.1.0-draft）
+├── reviews/
+│   ├── verifications.jsonl               原本照合の記録（追記のみ・内容指紋つき）
+│   └── decisions.jsonl                   用途別の採否（追記のみ・指紋とプロファイル版つき）
 ├── sources.local.json                    利用者が記録した収集元の候補（取得は有効化しない）
 └── cache/
     └── robots/en.wikipedia.org.txt       robots.txt のキャッシュ（24 時間）

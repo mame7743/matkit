@@ -25,6 +25,13 @@ from matkit.models import (
     utc_now,
 )
 from matkit.profiles import PROFILE_SCHEMA_VERSION, Requirement, StudyProfile
+from matkit.review import (
+    AdoptionDecision,
+    SourceVerification,
+    list_decisions,
+    list_verifications,
+    record_fingerprint,
+)
 from matkit.units import TemperatureError, format_kelvin, to_kelvin
 from matkit.workspace import DocumentEntry, Workspace, validation_message
 
@@ -48,10 +55,11 @@ _TEMPERATURE_NAMES = {"temperature", "temp", "t"}
 _NOTE_CONDITION_NAMES = {"reference", "note", "notes"}
 
 _LIMITATIONS = [
-    "状態の上限は acquired_unverified（原本照合・用途別採用の記録が未実装）",
+    "verified には人が原本と照合した記録、accepted には用途・理由・権利根拠のある採用記録が要る",
     "値種別は derivation の有無だけで判定する（measured と表示しても由来の確認を意味しない）",
     "要求に無い条件（RRR・熱処理など）は絞り込みに使わず、候補ごとに列挙する",
-    "Coverage は要求に適合し得るかを示すもので、採用・公開・再配布の可否ではない",
+    "Coverage は要求に適合し得るかを示すもので、外部提供・再配布の可否ではない",
+    "内容指紋かプロファイル版が変わると、以前の照合・採用は失効する（review_stale）",
 ]
 
 
@@ -79,9 +87,21 @@ class CoverageCandidate(Strict):
     axes: dict[str, AxisFit]
     fit: AxisFit
     unrequested_conditions: list[str]
+    #: 検査記録があるか（`check` 未実施と「エラー 0 件」を区別する）
+    checked: bool
     issues: list[str]
     errors: int
     warnings: int
+    #: 原本照合の記録（内容指紋が一致する `matches` があるか）
+    source_verified: bool = False
+    verification_method: str | None = None
+    #: 用途別採用の記録（このプロファイル・版に有効なもの）
+    adopted: bool = False
+    adoption: str | None = None
+    adoption_purpose: str | None = None
+    rights_basis: str | None = None
+    #: 記録はあるが内容指紋かプロファイル版が変わり失効した
+    review_stale: bool = False
     reasons: list[CoverageReason]
 
 
@@ -125,6 +145,10 @@ def build_coverage(
     entries: list[DocumentEntry] = [e for e in workspace.documents() if e.document is not None]
     matched, excluded = _partition(entries, parsed.material.key)
 
+    settings = workspace.settings
+    verifications = list_verifications(settings)
+    decisions = list_decisions(settings)
+
     selected = _selected_requirements(parsed.requirements, properties)
     items = [
         _evaluate_requirement(
@@ -132,6 +156,9 @@ def build_coverage(
             material=parsed.material,
             entries=matched,
             all_entry_count=len(entries),
+            profile=parsed,
+            verifications=verifications,
+            decisions=decisions,
         )
         for requirement in selected
     ]
@@ -223,6 +250,9 @@ def _evaluate_requirement(
     material: Any,
     entries: list[DocumentEntry],
     all_entry_count: int,
+    profile: StudyProfile,
+    verifications: list[SourceVerification],
+    decisions: list[AdoptionDecision],
 ) -> CoverageItem:
     temperature = requirement.temperature
     bounds = _requirement_bounds(requirement)
@@ -242,6 +272,9 @@ def _evaluate_requirement(
                     requirement=requirement,
                     material=material,
                     bounds=bounds,
+                    profile=profile,
+                    verifications=verifications,
+                    decisions=decisions,
                 )
             )
 
@@ -295,6 +328,9 @@ def _evaluate_candidate(
     requirement: Requirement,
     material: Any,
     bounds: tuple[str, Any, Any],
+    profile: StudyProfile,
+    verifications: list[SourceVerification],
+    decisions: list[AdoptionDecision],
 ) -> CoverageCandidate:
     reasons: list[CoverageReason] = []
     axes: dict[str, AxisFit] = {}
@@ -396,6 +432,13 @@ def _evaluate_candidate(
         )
 
     issues, errors, warnings = _validation_state(record)
+    verification = _verification_of(record, verifications)
+    decision, stale = _decision_of(
+        record,
+        decisions,
+        profile_id=profile.profile_id,
+        profile_revision=profile.revision,
+    )
     if record.normalized is None:
         if record.normalization_error is not None:
             reasons.append(
@@ -422,9 +465,17 @@ def _evaluate_candidate(
         axes=axes,
         fit=_fit(axes),
         unrequested_conditions=sorted(unrequested),
+        checked=record.validation is not None,
         issues=issues,
         errors=errors,
         warnings=warnings,
+        source_verified=verification is not None,
+        verification_method=(verification.method if verification is not None else None),
+        adopted=decision is not None and decision.decision == "adopt",
+        adoption=decision.decision if decision is not None else None,
+        adoption_purpose=decision.purpose if decision is not None else None,
+        rights_basis=decision.rights_basis if decision is not None else None,
+        review_stale=stale,
         reasons=reasons,
     )
 
@@ -553,6 +604,38 @@ def _normalize_condition(text: str) -> str:
 # --- 状態の決定 ---
 
 
+def _verification_of(
+    record: PropertyRecord, verifications: list[SourceVerification]
+) -> SourceVerification | None:
+    """内容指紋が一致する最新の照合（`matches` のときだけ返す）。"""
+    fingerprint = record_fingerprint(record)
+    for item in reversed(verifications):
+        if item.record_id != record.id or item.record_fingerprint != fingerprint:
+            continue
+        return item if item.outcome == "matches" else None
+    return None
+
+
+def _decision_of(
+    record: PropertyRecord,
+    decisions: list[AdoptionDecision],
+    *,
+    profile_id: str,
+    profile_revision: int,
+) -> tuple[AdoptionDecision | None, bool]:
+    """このプロファイル・版に有効な最新の採否と、失効の有無。"""
+    fingerprint = record_fingerprint(record)
+    stale = False
+    for item in reversed(decisions):
+        if item.record_id != record.id or item.profile_id != profile_id:
+            continue
+        if item.record_fingerprint != fingerprint or item.profile_revision != profile_revision:
+            stale = True
+            continue
+        return item, stale
+    return None, stale
+
+
 def _state_of(
     candidates: list[CoverageCandidate],
     *,
@@ -587,13 +670,81 @@ def _state_of(
             reasons.append(CoverageReason(code=code, detail=detail))
         return "candidate", reasons
 
-    reasons.append(
-        CoverageReason(
-            code="source_not_verified",
-            detail="原本照合の記録が無い（verified には人が原本と照合した記録が必要）",
+    verified = [c for c in matched if c.source_verified and not c.errors]
+    adopted = [c for c in verified if c.adopted]
+    if adopted:
+        purposes = sorted({c.adoption_purpose or "" for c in adopted if c.adoption_purpose})
+        rights = sorted({c.rights_basis or "" for c in adopted if c.rights_basis})
+        detail = "プロファイルの用途に採用済み"
+        if purposes:
+            detail += "（用途: " + ", ".join(purposes) + "）"
+        if rights:
+            detail += "（権利の根拠: " + ", ".join(rights) + "）"
+        reasons = [CoverageReason(code="accepted", detail=detail)]
+        if len(adopted) < len(matched):
+            reasons.append(
+                CoverageReason(
+                    code="not_all_accepted",
+                    detail=(
+                        f"適合し得る値 {len(matched)} 件のうち採用は {len(adopted)} 件"
+                        "（未採用の候補も残る）"
+                    ),
+                )
+            )
+        _append_common_reasons(reasons, matched, bounds, material)
+        return "accepted", reasons
+
+    if verified:
+        reasons = [
+            CoverageReason(
+                code="source_verified",
+                detail="原本照合の記録がある（機械検査のエラーも無い）",
+            )
+        ]
+        _append_common_reasons(reasons, matched, bounds, material)
+        if len(verified) < len(matched):
+            reasons.append(
+                CoverageReason(
+                    code="not_all_verified",
+                    detail=(f"適合し得る値 {len(matched)} 件のうち照合済みは {len(verified)} 件"),
+                )
+            )
+        held = [c for c in verified if c.adoption in {"reject", "hold"}]
+        if held:
+            reasons.append(
+                CoverageReason(
+                    code="adoption_not_accepted",
+                    detail=f"採用しない/保留の記録がある値が {len(held)} 件",
+                )
+            )
+        return "verified", reasons
+
+    reasons = []
+    if any(c.source_verified for c in matched):
+        reasons.append(
+            CoverageReason(
+                code="check_errors",
+                detail="原本照合はあるが機械検査がエラーの値がある",
+            )
         )
-    )
-    if any(not c.issues for c in matched):
+    else:
+        reasons.append(
+            CoverageReason(
+                code="source_not_verified",
+                detail="原本照合の記録が無い（verified には人が原本と照合した記録が必要）",
+            )
+        )
+    _append_common_reasons(reasons, matched, bounds, material)
+    return "acquired_unverified", reasons
+
+
+def _append_common_reasons(
+    reasons: list[CoverageReason],
+    matched: list[CoverageCandidate],
+    bounds: tuple[str, Any, Any],
+    material: Any,
+) -> None:
+    if any(not c.checked for c in matched):
         reasons.append(
             CoverageReason(
                 code="unchecked",
@@ -637,7 +788,13 @@ def _state_of(
                 detail="プロファイルにグレードの要求が無い（一般値を含み得る）",
             )
         )
-    return "acquired_unverified", reasons
+    if any(c.review_stale for c in matched):
+        reasons.append(
+            CoverageReason(
+                code="review_stale",
+                detail="以前の確認・採用は無効（値・条件・出典かプロファイル版が変わった）",
+            )
+        )
 
 
 def _counts(candidates: list[CoverageCandidate]) -> dict[str, int]:
@@ -651,6 +808,10 @@ def _counts(candidates: list[CoverageCandidate]) -> dict[str, int]:
             counts["with_errors"] = counts.get("with_errors", 0) + 1
         if candidate.warnings:
             counts["with_warnings"] = counts.get("with_warnings", 0) + 1
+        if candidate.source_verified:
+            counts["source_verified"] = counts.get("source_verified", 0) + 1
+        if candidate.adopted:
+            counts["adopted"] = counts.get("adopted", 0) + 1
     return counts
 
 

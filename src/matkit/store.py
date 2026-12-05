@@ -323,6 +323,11 @@ class Store:
 
     # --- バッチ ---
     @property
+    def reviews_dir(self) -> Path:
+        """原本照合・用途別採用の記録（追記のみの JSONL）。"""
+        return self.root / "reviews"
+
+    @property
     def batches_dir(self) -> Path:
         return self.root / "batches"
 

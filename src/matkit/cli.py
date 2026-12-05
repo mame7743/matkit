@@ -69,6 +69,12 @@ from matkit.models import (
 )
 from matkit.normalize import normalize_document
 from matkit.render import render_coverage, render_document, render_raw, render_search
+from matkit.review import (
+    list_decisions,
+    list_verifications,
+    record_decision,
+    record_verification,
+)
 from matkit.sources import (
     FetchOptions,
     SearchHit,
@@ -1101,6 +1107,153 @@ def coverage_command(
                 typer.echo("")
             typer.echo(render_coverage(report))
     # 不足は調査結果であり、CLI の失敗ではない（docs/09）。
+    raise typer.Exit(EXIT_OK)
+
+
+review_app = typer.Typer(
+    add_completion=False, help="原本照合と用途別採用の記録（元の文書は変更しない）"
+)
+app.add_typer(review_app, name="review")
+
+
+@review_app.command("verify")
+def review_verify(
+    record_id: str = typer.Argument(..., help="観測（レコード）ID"),
+    document: str | None = typer.Option(
+        None, "--document", help="文書 ID（同名レコードがある場合）"
+    ),
+    outcome: str = typer.Option(
+        "matches", "--outcome", help="matches / partially_matches / does_not_match"
+    ),
+    method: str = typer.Option("human", "--method", help="human / deterministic_quote_match"),
+    actor: str = typer.Option(..., "--actor", help="確認した人（必須）"),
+    note: str | None = typer.Option(None, "--note"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """値を原本と照合した結果を記録する（値そのものは変更しない）。"""
+    if outcome not in {"matches", "partially_matches", "does_not_match"}:
+        _die("review verify", UsageError(f"unknown outcome: {outcome}"), json_out)
+    if method not in {"human", "deterministic_quote_match"}:
+        _die("review verify", UsageError(f"unknown method: {method}"), json_out)
+    try:
+        settings = _settings(store)
+        verification = record_verification(
+            settings,
+            record_id=record_id,
+            document_id=document,
+            actor=actor,
+            outcome=outcome,  # type: ignore[arg-type]
+            method=method,  # type: ignore[arg-type]
+            notes=note,
+        )
+    except MatkitError as exc:
+        _die("review verify", exc, json_out)
+    if json_out:
+        _print_json(
+            _envelope("review verify", {"verification": verification.model_dump(mode="json")})
+        )
+    else:
+        typer.echo(f"{verification.verification_id}  {verification.record_id}")
+        typer.echo(
+            f"  outcome={verification.outcome} method={verification.method} "
+            f"actor={verification.actor}"
+        )
+        typer.echo(f"  fingerprint={verification.record_fingerprint[:16]}...")
+        typer.echo("  note: 照合の記録であり、採用や値の変更ではない")
+    raise typer.Exit(EXIT_OK)
+
+
+@review_app.command("decide")
+def review_decide(
+    record_id: str = typer.Argument(..., help="観測（レコード）ID"),
+    profile: str = typer.Option(..., "--profile", help="用途を決める要求プロファイル"),
+    decision: str = typer.Option("adopt", "--decision", help="adopt / reject / hold"),
+    reason: str = typer.Option(..., "--reason", help="判断の理由（必須）"),
+    purpose: str | None = typer.Option(None, "--purpose", help="用途（adopt では必須）"),
+    rights_basis: str | None = typer.Option(
+        None, "--rights-basis", help="利用・再配布の根拠（adopt では必須）"
+    ),
+    actor: str = typer.Option(..., "--actor", help="判断した人（必須）"),
+    note: str | None = typer.Option(None, "--note"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """用途別の採否を記録する。`adopt` は原本照合済みの値にだけ許す。"""
+    if decision not in {"adopt", "reject", "hold"}:
+        _die("review decide", UsageError(f"unknown decision: {decision}"), json_out)
+    try:
+        settings = _settings(store)
+        adoption = record_decision(
+            settings,
+            record_id=record_id,
+            profile_id=profile,
+            decision=decision,  # type: ignore[arg-type]
+            reason=reason,
+            actor=actor,
+            purpose=purpose,
+            rights_basis=rights_basis,
+            notes=note,
+        )
+    except MatkitError as exc:
+        _die("review decide", exc, json_out)
+    if json_out:
+        _print_json(_envelope("review decide", {"decision": adoption.model_dump(mode="json")}))
+    else:
+        typer.echo(f"{adoption.decision_id}  {adoption.record_id}  {adoption.decision}")
+        typer.echo(
+            f"  profile={adoption.profile_id} rev.{adoption.profile_revision} "
+            f"purpose={adoption.purpose or '-'}"
+        )
+        typer.echo(f"  reason={adoption.reason}")
+        if adoption.rights_basis:
+            typer.echo(f"  rights={adoption.rights_basis}")
+        typer.echo(f"  fingerprint={adoption.record_fingerprint[:16]}...")
+    raise typer.Exit(EXIT_OK)
+
+
+@review_app.command("list")
+def review_list(
+    record: str | None = typer.Option(None, "--record", help="観測 ID で絞る"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """保存済みの照合・採否の記録を表示する（追記のみ・失効は Coverage が判定）。"""
+    try:
+        settings = _settings(store)
+        verifications = [
+            item for item in list_verifications(settings) if not record or item.record_id == record
+        ]
+        decisions = [
+            item for item in list_decisions(settings) if not record or item.record_id == record
+        ]
+    except MatkitError as exc:
+        _die("review list", exc, json_out)
+    if json_out:
+        _print_json(
+            _envelope(
+                "review list",
+                {
+                    "verifications": [item.model_dump(mode="json") for item in verifications],
+                    "decisions": [item.model_dump(mode="json") for item in decisions],
+                },
+            )
+        )
+        raise typer.Exit(EXIT_OK)
+    typer.echo(f"Verifications ({len(verifications)})")
+    for item in verifications:
+        typer.echo(
+            f"  {item.record_id:<28} {item.outcome:<16} {item.method:<24} "
+            f"{item.actor:<12} {item.verified_at.isoformat()}"
+        )
+    typer.echo(f"Decisions ({len(decisions)})")
+    for item in decisions:
+        typer.echo(
+            f"  {item.record_id:<28} {item.decision:<7} {item.profile_id} rev."
+            f"{item.profile_revision}  {item.actor:<12} {item.decided_at.isoformat()}"
+        )
+        typer.echo(f"    reason: {item.reason}")
+    typer.echo("note: 内容指紋かプロファイル版が変わった記録は Coverage で失効として扱う")
     raise typer.Exit(EXIT_OK)
 
 

@@ -15,6 +15,10 @@
   「範囲全体の充足」としては扱わない（`range_partially_covered`）。
 - 要求に無い条件（RRR など）は絞り込みに使わず、候補ごとに `unrequested_conditions` として列挙する。
 - 値種別は `derivation` の有無だけで判定し、`measured` は `basis_evidence=assumption` と記録する。
+- 原本照合と用途別採用を `reviews/verifications.jsonl` / `reviews/decisions.jsonl` に追記する
+  （`matkit review verify|decide|list`）。記録は観測の**内容指紋**と、採用はプロファイルの
+  `revision` に結び付き、値・条件・正規化結果・出典・要求が変われば失効する（`review_stale`）。
+  `adopt` は照合済み（`matches`）の値に限り、用途と権利の根拠を必須にする。
 
 未実装: 比較（Compare）、人の原本照合・用途別採用の記録、Coverage の Batch への接続、
 調査出力（§4）のうち未検証・未採用の除外表示。

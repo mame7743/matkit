@@ -217,6 +217,22 @@ def render_coverage(report: CoverageReport) -> str:
         lines.append(f"{'':<{width}}  要求: {requirement}")
         for reason in item.reasons:
             lines.append(f"{'':<{width}}  - [{reason.code}] {reason.detail}")
+        for candidate in item.candidates:
+            if not (candidate.source_verified or candidate.adopted or candidate.review_stale):
+                continue
+            marks = []
+            if candidate.source_verified:
+                marks.append("照合済み")
+            if candidate.adopted:
+                marks.append("採用")
+                if candidate.adoption_purpose:
+                    marks.append(f"用途={candidate.adoption_purpose}")
+            if candidate.review_stale:
+                marks.append("記録は失効")
+            lines.append(
+                f"{'':<{width}}    {candidate.value_raw} [{candidate.value_basis}] "
+                + " / ".join(marks)
+            )
     if report.excluded_documents:
         lines.append("")
         lines.append(f"対象外の文書 ({len(report.excluded_documents)})")
