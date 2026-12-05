@@ -1,6 +1,6 @@
 # matkit
 
-工学・CAE 向けの材料物性値を、**人と AI エージェントが同じ CLI で調査・収集・検証する**ための Python ツールキット。エージェントの調査実行を「Run」として記録・監督し、根拠を確認して採否を人が決める（[設計](docs/12-agent-first-design.md)）。特定のデータベースで網羅することより、どの資料・条件から得た値か、何がまだ足りないかを説明できることを重視する。主要処理は Python API からも使える。
+工学・CAE 向けの材料物性値を、**人と AI エージェントが同じ CLI で調査・収集・検証する**ための Python ツールキット。v2 では、要求条件に合う値を複数の経路から集め、根拠を追える物性 DB を構築する（[全体設計](docs/15-architecture-v2.md)）。エージェントの調査は「Run」として記録し、採否は人が判断する設計。主要処理は Python API からも使える。
 
 許諾済みソースからの自動収集、手元の資料の持ち込み、AI による調査支援を同じ作業の入口とする。利用条件は取得・保存・共有・LLM への入力で別に確認する。単位の正規化・次元は Go 製 [`unit`](https://github.com/mame7743/unit) に委譲する。不明な条件や単位は推測せず、既存の処理は LLM なしで動作する。
 
@@ -85,6 +85,8 @@ CLI では `--out copper.json` 等で材料文書を保存する。材料文書�
 | [docs/12-agent-first-design.md](docs/12-agent-first-design.md) | AI エージェント中心の設計（Run・ツール・承認ゲート・Run UI・段階計画 A0–A4） |
 | [docs/13-ai-assets-design.md](docs/13-ai-assets-design.md) | AI 資産管理（データソースの実行ポリシー・プロンプト・スキル・出力）の設計（B0–B4。索引は持たず、RAG は範囲外） |
 | [docs/14-batch-plan.md](docs/14-batch-plan.md) | 差分駆動バッチ（`matkit batch`）の設計。要件差分→必要操作の選択→Run×N→ダイジェスト |
+| [docs/15-architecture-v2.md](docs/15-architecture-v2.md) | **全体設計 v2**（要求駆動の収集・物性 DB、構成要素・ライブラリ・クラス図・リリース計画） |
+| [docs/16-tui-design.md](docs/16-tui-design.md) | **TUI 設計案**（要求・収集・根拠レビュー・DB 検索。Qt は維持） |
 | [schemas/](schemas/) | JSON Schema（材料文書・原本メタデータ） |
 | [skills/matkit-material-research/](skills/matkit-material-research/SKILL.md) | AI エージェント向けの操作手順 |
 
@@ -92,18 +94,17 @@ CLI では `--out copper.json` 等で材料文書を保存する。材料文書�
 
 - **実装済み**: 銅の Wikipedia／NIST 取得、ローカル HTML/CSV 抽出、NIST 相関式の評価、正規化・検査・出典表示。Agent Skill から操作できる。`check` は人による原本照合や採用を意味しない。
 - **差分バッチ（B-0/B-1・実装済み）**: `matkit batch plan` が要件（プロファイル）とストアの
-  差分を出し、`matkit batch run` がローカルで埋められる操作だけを実行する。夜間クロールや
-  変更検知は持たない（物性値は時間で変わらないため）。
+  差分を出し、`matkit batch run` は既定でネットワーク取得せず、保存済み資料から埋められる操作を実行する。定期クロールや変更監視は対象外。
 - **エージェント実行（A0/A1・実装済み）**: `matkit run start --profile <id>` が Run を作り、
   内蔵の決定論的エージェントで「確認→抽出→評価→正規化→検査→報告案」まで進める。行動と観測は
   `runs/<id>/events.jsonl` に追記され、`run status --json` が状態を再計算する。
   `matkit qt` は Run 画面（計画・ログ・根拠・承認、`Ctrl+2` で Studio）を中心に据える。
   Coverage と採用の判断は未実装。
 - **GUI（実装済み）**: `matkit qt` のデスクトップ画面（PySide6・任意依存・オフライン）。物性値・条件・出典・抽出箇所の閲覧、**全材料の一覧**、**収集元の管理**（同梱宣言の内訳と、URL/API/PDF/Excel のローカル記録。記録は取得を有効化しない）、**AI エージェントの現状**（手順書・抽出器・CLI 契約・制約）、調査条件（要求プロファイル）の保存ができる。Coverage と比較は未実装。
-- **改訂 MVP（計画）**: P0 は Source Registry、原本の利用条件と証拠、限定 PDF 抽出。P1 は不足の特定、収集元検索、出典比較、人による確認、AI の操作手順、出典付き JSON / Markdown 出力。すべての物性値を埋める必要はない。
-- **後続**: Excel、追加 API、LLM による構造化抽出、グラフ数値化、可視化、モデル同定、MCP/RAG。未実装のコマンドは現在の CLI からは利用できない。
+- **v2 計画**: 既存の Web／CSV 経路で「要求・不足判定 → 収集 → 根拠付き DB → 採用・検索」を通し、PDF の画像＋VLM 抽出を AI ハーネス経由で追加する。内製 `units` は適合検証と並行して進める。
+- **後続**: 不足に応じた公式 API／Excel 等の経路、版付きデータセットの外部提供 API。外部 API の一体運用と TUI 移行は未決定。Qt は維持する。
 
-段階計画と完了基準は [docs/07-plan.md](docs/07-plan.md) と [docs/01-requirements.md](docs/01-requirements.md)。
+v2 の段階計画と完了基準は [docs/15-architecture-v2.md](docs/15-architecture-v2.md#8-リリース計画と受け入れ条件)。
 
 ## テスト
 
