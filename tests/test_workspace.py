@@ -29,7 +29,9 @@ def test_meta_declares_scope_and_no_network(workspace: Workspace) -> None:
     meta = workspace.meta()
     assert meta["network"] == "disabled"
     assert meta["gui_scope"] == "browse-and-settings"
-    assert meta["coverage"]["implemented"] is False
+    # Coverage は CLI で算定できるが、この画面（GUI の meta）では表示しない。
+    assert meta["coverage"]["implemented"] is True
+    assert meta["coverage"]["cli"] == "matkit coverage"
 
 
 def test_documents_are_discovered_and_payload_is_verbatim(workspace: Workspace) -> None:

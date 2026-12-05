@@ -210,12 +210,13 @@ class StudyTab(QWidget):
                 if report
                 else "検査: 未実行"
             ),
-            "Coverage: 未実装（状態の判定は行わない）",
+            "Coverage: `matkit coverage` で算定（この画面では表示しない）",
             f"材料フィルタ: {self.material_filter or 'なし（全材料）'}",
         ]
         self.summary.setText("<br/>".join(parts))
         self.notice.setText(
-            "原値・正規化値・条件・出典をそのまま表示する。値の適合判定（Coverage）と比較は未実装。"
+            "原値・正規化値・条件・出典をそのまま表示する。"
+            "値の適合判定は `matkit coverage`、比較は未実装。"
         )
 
         rows = []
@@ -805,7 +806,7 @@ class RequirementRow(QWidget):
 
 
 class ProfileTab(QWidget):
-    """調査設定: 要求プロファイルの保存（Coverage は未実装）。"""
+    """調査設定: 要求プロファイルの保存（適合判定は `matkit coverage`）。"""
 
     def __init__(self, window: MainWindow) -> None:
         super().__init__()
@@ -815,7 +816,7 @@ class ProfileTab(QWidget):
         layout.setContentsMargins(8, 8, 8, 8)
         notice = QLabel(
             "要求条件（材料・温度・許容する値種別）を保存する。"
-            "Coverage の算定と比較は未実装のため、保存しても適合判定は行われない。"
+            "保存した要求の適合判定は `matkit coverage` で行う。比較は未実装。"
         )
         notice.setWordWrap(True)
         muted(notice)

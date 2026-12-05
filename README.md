@@ -18,6 +18,7 @@ matkit check copper.json --in-place
 matkit inspect copper.json --raw
 matkit qt                              # Qt デスクトップの調査画面
 matkit run start --profile copper-study # エージェント実行（Run。LLM 不要・既定はオフライン）
+matkit coverage --profile copper-study  # 要求に対して何が足りないか（読み取りのみ）
 matkit batch plan                       # 要件とストアの差分を出し、必要な操作を決める
 ```
 
@@ -95,6 +96,10 @@ CLI では `--out copper.json` 等で材料文書を保存する。材料文書�
 - **実装済み**: 銅の Wikipedia／NIST 取得、ローカル HTML/CSV 抽出、NIST 相関式の評価、正規化・検査・出典表示。Agent Skill から操作できる。`check` は人による原本照合や採用を意味しない。
 - **差分バッチ（B-0/B-1・実装済み）**: `matkit batch plan` が要件（プロファイル）とストアの
   差分を出し、`matkit batch run` は既定でネットワーク取得せず、保存済み資料から埋められる操作を実行する。定期クロールや変更監視は対象外。
+- **Coverage（v1・実装済み）**: `matkit coverage` が要求プロファイル（材料・規格/グレード・温度・
+  値種別・RRR などの条件）と保存済み文書を突き合わせ、物性ごとに `missing` / `candidate` /
+  `acquired_unverified` と理由を返す。温度は K/°C/°F を厳密換算し、グレードや条件が不明な値を
+  充足に数えない。原本照合と用途別採用の記録が未実装のため `verified` / `accepted` には進まない。
 - **エージェント実行（A0/A1・実装済み）**: `matkit run start --profile <id>` が Run を作り、
   内蔵の決定論的エージェントで「確認→抽出→評価→正規化→検査→報告案」まで進める。行動と観測は
   `runs/<id>/events.jsonl` に追記され、`run status --json` が状態を再計算する。

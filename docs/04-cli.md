@@ -200,6 +200,18 @@ Run の状態・ステップ・アクションを表示する。`--json` は `da
 
 Run の一覧（新しい順）と、追記のみのイベントログ（`seq` は 1 から連番）。
 
+### `matkit coverage [--profile ID]... [--property KEY]... [--json]`
+
+要求プロファイルに対する Coverage（[09](09-coverage.md)）を読み取りだけで算定する。ネットワーク・
+書き込みはしない。`--profile` 省略時は保存済みの全プロファイル、`--property` 省略時は要求の全物性。
+
+- 状態は `missing` / `candidate` / `acquired_unverified` まで。`verified` / `accepted` は
+  原本照合・用途別採用の記録が未実装なので返らない（`source_not_verified` を理由に出す）。
+- 要求温度は K/°C/°F を厳密換算して比較し、値側に温度が無ければ `condition_unknown`。
+- 要求に無い条件（RRR など）は絞り込みに使わず、候補ごとに列挙する。
+- 不足は調査結果であり失敗ではない（終了コード 0）。未知プロファイルは 2、プロファイルの
+  内容が不正（未知の版・温度単位の誤りなど）は 3。
+
 ### `matkit batch plan|run|list|status|digest`
 
 差分駆動バッチ（[14](14-batch-plan.md)）。**plan** は Target（プロファイル）とストアの差分を
@@ -310,7 +322,7 @@ $ echo $?
 | `matkit sources probe SOURCE [--offline] [--json]` | P1。許可された URL への明示的な最小限の到達確認。オフラインでは通信せず終了コード 4。観測と採用を区別し、データ本体・認証情報を取得・送信しない |
 | `matkit sources search --property KEY [--material NAME] [--json]` | P1。Registry の対象範囲を検索。候補・収録未確認も明示。トップレベル `search QUERY` は既存カタログのまま |
 | `matkit extract DATASHEET.pdf --out DOC [--json]` | P0。許諾済み・テキスト層のあるローカル PDF の限定抽出。未対応の資料／表は理由を返す。自動取得しない |
-| `matkit coverage --material NAME [--grade GRADE] [--document DOC]... [--json]` | P1。指定された文書・候補・レビュー記録から不足を計算。ファイルの探索範囲とプロファイルの入力形式は実装前に確定 |
+| `matkit coverage` | **v1 実装済み**（上記）。`--material` / `--grade` / `--document` による指定は未対応で、プロファイルが要求の入力 |
 | `matkit compare DOC [DOC ...] [--json]` | P1。明示された文書の比較（シェルで展開した `properties/*.json` も可）。材料や条件を勝手に同一視・統合しない |
 | Review | P1。人による確認記録を非対話で取り込む。手書きの採否を検査して保存できるようにする。サブコマンド名と引数は未決定 |
 | `matkit export --material NAME [--document DOC]... [--format json\|markdown] [--out PATH]` | P1。出典付き調査レポート。許可された内容と不足理由を出す。`--json` を提供する場合は共通エンベロープで構造化結果、`--format json` は成果物 JSON と区別する |

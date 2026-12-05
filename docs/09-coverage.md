@@ -1,6 +1,23 @@
 # 09 Coverage・比較・レビュー・調査出力
 
-**P1 の設計案・未実装**。網羅率ではなく、「要求に使えるもの・使えない理由・次に調べるもの」を判断できるようにする。
+**Coverage は v1 を実装済み**（`src/matkit/coverage.py`、`matkit coverage`）。比較・人による採用・
+調査出力（§3–§4）は設計案で未実装。網羅率ではなく、「要求に使えるもの・使えない理由・次に調べるもの」を
+判断できるようにする。
+
+## 実装済みの範囲（v1）
+
+- 要求の軸ごとの判定: 材料、規格・グレード・状態、値種別、温度（K/°C/°F を厳密換算）、要求条件
+  （例 `{"rrr": "100"}`）。軸ごとに `match / mismatch / unknown / not_required` を出し、
+  どれかが不明なら充足に数えない。
+- 状態は `missing` / `candidate` / `acquired_unverified` まで。**`verified` と `accepted` には
+  昇格しない**（原本照合・用途別採用の記録が未実装のため）。`source_not_verified` を理由に残す。
+- 要求温度の点・範囲、値側の温度不明、範囲外の値を区別する。範囲要求を 1 点の値で
+  「範囲全体の充足」としては扱わない（`range_partially_covered`）。
+- 要求に無い条件（RRR など）は絞り込みに使わず、候補ごとに `unrequested_conditions` として列挙する。
+- 値種別は `derivation` の有無だけで判定し、`measured` は `basis_evidence=assumption` と記録する。
+
+未実装: 比較（Compare）、人の原本照合・用途別採用の記録、Coverage の Batch への接続、
+調査出力（§4）のうち未検証・未採用の除外表示。
 
 ## 1. Coverage の単位と入力
 

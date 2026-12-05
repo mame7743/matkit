@@ -37,6 +37,7 @@ from matkit.config import (
     source_definitions,
 )
 from matkit.correlate import evaluate_document
+from matkit.coverage import build_coverage
 from matkit.documents import (
     canonical_citation,
     document_from_extraction,
@@ -67,7 +68,7 @@ from matkit.models import (
     utc_now,
 )
 from matkit.normalize import normalize_document
-from matkit.render import render_document, render_raw, render_search
+from matkit.render import render_coverage, render_document, render_raw, render_search
 from matkit.sources import (
     FetchOptions,
     SearchHit,
@@ -79,6 +80,7 @@ from matkit.sources import (
 from matkit.store import ext_for_content_type, ext_for_path, sha256_bytes
 from matkit.unit_cli import UnitBridge
 from matkit.validate import check_document
+from matkit.workspace import Workspace
 
 app = typer.Typer(
     add_completion=False,
@@ -1048,6 +1050,58 @@ def _run_exit_code(run) -> int:
         "budget_exhausted": EXIT_SOURCE,
     }
     return mapping.get(code, 3)
+
+
+@app.command("coverage")
+def coverage_command(
+    profile: list[str] = typer.Option(None, "--profile", help="対象プロファイル（複数可）"),
+    property_: list[str] = typer.Option(None, "--property", help="対象物性（複数可）"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """要求プロファイルに対する充足（Coverage）を読み取りだけで算定する。"""
+    try:
+        settings = _settings(store)
+        workspace = Workspace(settings=settings, documents_paths=[])
+        payloads = settings.store.list_profiles()
+        if profile:
+            wanted = {item.strip() for item in profile if item.strip()}
+            payloads = [item for item in payloads if str(item.get("profile_id")) in wanted]
+            missing = wanted - {str(item.get("profile_id")) for item in payloads}
+            if missing:
+                raise UsageError(
+                    f"profile not found: {', '.join(sorted(missing))}",
+                    hint="`matkit batch plan` で利用できるプロファイルを確認できる",
+                )
+        if not payloads:
+            raise UsageError(
+                "no study profile found",
+                hint="調査プロファイル（studies/<id>/profile.json）を作るか --profile を指定する",
+            )
+        reports = [
+            build_coverage(workspace, payload, properties=list(property_ or []) or None)
+            for payload in payloads
+        ]
+    except MatkitError as exc:
+        _die("coverage", exc, json_out)
+
+    if json_out:
+        _print_json(
+            _envelope(
+                "coverage",
+                {
+                    "reports": [report.model_dump(mode="json") for report in reports],
+                    "limitations": reports[0].limitations if reports else [],
+                },
+            )
+        )
+    else:
+        for index, report in enumerate(reports):
+            if index:
+                typer.echo("")
+            typer.echo(render_coverage(report))
+    # 不足は調査結果であり、CLI の失敗ではない（docs/09）。
+    raise typer.Exit(EXIT_OK)
 
 
 batch_app = typer.Typer(add_completion=False, help="差分駆動バッチ（docs/14）")

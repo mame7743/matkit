@@ -37,8 +37,8 @@ matkit schema --kind raw      > schemas/raw.schema.json
 
 ### 調査プロファイル（`StudyProfile`、草案）
 
-GUI の「調査設定」が保存する要求条件。**Coverage の算定は未実装**なので、この型は要求を
-保持するだけで、値の適合判定は行わない。`profile_id` は slug、`revision` は 1 から単調増加。
+GUI の「調査設定」と `matkit coverage` / `matkit batch` が使う要求条件。値の適合判定は
+`matkit coverage`（[09](09-coverage.md)）が行う。`profile_id` は slug、`revision` は 1 から単調増加。
 GUI の更新は `revision` の一致を要求し、不一致は 409 として上書きしない。
 
 ```json
@@ -53,6 +53,7 @@ GUI の更新は `revision` の一致を要求し、不一致は 409 として�
       "property": "thermal_conductivity",
       "temperature": {"kind": "point", "value": "20", "low": null, "high": null, "unit": "°C"},
       "allowed_value_basis": ["measured"],
+      "conditions": {"rrr": "100"},
       "note": null
     }
   ]
@@ -62,6 +63,8 @@ GUI の更新は `revision` の一致を要求し、不一致は 409 として�
 `temperature.kind` は `none`（温度で絞り込まない）／`point`／`range`。数値は十進文字列で、
 `range` は `low ≤ high` を検査する。`allowed_value_basis` は
 `measured` / `calculated` / `estimated` / `unknown` で、空・重複は不可。
+`conditions` は物性キー以外の要求条件（例: RRR・熱処理）で、キーは英小文字・数字・
+アンダースコア。値側にその条件が無ければ `condition_unknown` として充足に数えない。
 未知の `schema_version` は保存も上書きもしない（`src/matkit/profiles.py`）。
 
 ### ローカル記録の収集元（`LocalSourceRecord`、草案）

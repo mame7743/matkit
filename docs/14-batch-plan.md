@@ -167,7 +167,7 @@ matkit batch digest BATCH_ID        # markdown を標準出力へ
 | **B-0 plan（実装済み）** | プロファイル × ストアから Need を出し、Action を選ぶ（実行しない）。`batch plan --json` | plan の前後でストアのハッシュが変わらない（テストで固定）。デモでは銅=差分なし、304=人が作業（式が未対応） |
 | **B-1 run（ローカル・実装済み）** | plan を実行（evaluate / extract / normalize / check）。Run を作り、ダイジェストを書く | 原本だけのストアで「抽出→評価→正規化→検査→報告案」が 1 コマンドで完走し、直後の plan が差分ゼロ。2 回目は全 skip |
 | **B-2 取得** | `fetch` を Action に載せる（adopted + 予算 + 収集元ごと上限 + 間隔）。同じ Run 内で extract まで | 予算超過・宣言外は `denied` で記録し、取得しないことをテストで固定 |
-| **B-3 Coverage 連携** | `condition_unknown` などの判定と、`missing/candidate/verified/accepted` の状態（[09](09-coverage.md)、A2 と同時） | 「充足」と言える条件が明示され、条件不明を充足に数えない |
+| **B-3 Coverage 連携**（入力側は `matkit coverage` で v1 実装済み。plan からは未接続） | `condition_unknown` などの判定と、`missing/candidate/verified/accepted` の状態（[09](09-coverage.md)、A2 と同時） | 「充足」と言える条件が明示され、条件不明を充足に数えない |
 
 B-0/B-1 は LLM もネットワークも使わない。B-2 は `adopted` のソースだけ。
 

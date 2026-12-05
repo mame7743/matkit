@@ -1,7 +1,7 @@
 """調査プロファイル（要求条件）。
 
-GUI の「調査設定」と CLI（後続）で共有する草案形式。**Coverage の算定は未実装**で、
-この型は要求条件を保存するだけで、値の適合判定は行わない。
+GUI の「調査設定」と `matkit coverage` / `matkit batch` で共有する草案形式。
+この型は要求条件を保持し、要求への適合判定は `matkit.coverage` が行う。
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ TemperatureKind = Literal["none", "point", "range"]
 ValueBasis = Literal["measured", "calculated", "estimated", "unknown"]
 
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_CONDITION_NAME = re.compile(r"^[a-z0-9][a-z0-9_]{0,63}$")
 
 
 class TemperatureRequirement(Strict):
@@ -67,7 +68,28 @@ class Requirement(Strict):
     property: str
     temperature: TemperatureRequirement = Field(default_factory=TemperatureRequirement)
     allowed_value_basis: list[ValueBasis] = Field(default_factory=lambda: ["measured"])
+    #: 物性キー以外の要求条件（例: `{"rrr": "100"}`）。適合性に影響する不明・不一致を
+    #: Coverage が報告できるようにする。未指定の条件では絞り込まない。
+    conditions: dict[str, str] = Field(default_factory=dict)
     note: str | None = None
+
+    @field_validator("conditions")
+    @classmethod
+    def _conditions(cls, values: dict[str, str]) -> dict[str, str]:
+        cleaned: dict[str, str] = {}
+        for name, value in values.items():
+            key = str(name).strip().lower()
+            if not _CONDITION_NAME.match(key):
+                raise ValueError(
+                    f"条件名は英小文字・数字・アンダースコア（例: rrr / heat_treatment）: {name!r}"
+                )
+            text = str(value).strip()
+            if not text:
+                raise ValueError(f"条件 {key} の値が空")
+            if key in cleaned:
+                raise ValueError(f"条件 {key} が重複している")
+            cleaned[key] = text
+        return cleaned
 
     @field_validator("property")
     @classmethod

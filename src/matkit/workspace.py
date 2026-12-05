@@ -119,7 +119,14 @@ class Workspace:
             "network": "disabled",
             "network_note": "GUI は取得・送信を行わない（設定の offline とは別）",
             "gui_scope": "browse-and-settings",
-            "coverage": {"implemented": False, "note": "Coverage・比較は未実装。状態は表示しない"},
+            "coverage": {
+                "implemented": True,
+                "cli": "matkit coverage",
+                "note": (
+                    "Coverage は `matkit coverage` で算定できる。"
+                    "この画面では表示せず、比較・採用記録は未実装"
+                ),
+            },
         }
 
     # --- 文書 ---

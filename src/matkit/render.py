@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from matkit.coverage import CoverageItem, CoverageReport
 from matkit.models import MaterialDocument, PropertyRecord, RawRecord
 from matkit.sources.base import SearchHit
 
@@ -183,3 +184,69 @@ def render_report(document: MaterialDocument) -> list[str]:
         if issue.hint:
             lines.append(f"      hint: {issue.hint}")
     return lines
+
+
+def render_coverage(report: CoverageReport) -> str:
+    material = ", ".join(
+        f"{key}={value}"
+        for key, value in (
+            ("key", report.material.get("key")),
+            ("standard", report.material.get("standard")),
+            ("grade", report.material.get("grade")),
+        )
+        if value
+    )
+    lines = [
+        f"Coverage: {report.profile_id} rev.{report.revision}",
+        f"material: {material or '(未指定)'}",
+        f"store   : {report.store_root}",
+        f"state   : {_summary_text(report.summary)}",
+        "",
+    ]
+    width = max([len(item.property) for item in report.items] + [8])
+    for item in report.items:
+        counts = item.counts
+        cells = (
+            f"{counts.get('total', 0):>3} 値 "
+            f"(match {counts.get('match', 0)} / "
+            f"mismatch {counts.get('mismatch', 0)} / "
+            f"unknown {counts.get('unknown', 0)})"
+        )
+        lines.append(f"{item.property:<{width}}  {item.state:<19} {cells}")
+        requirement = _coverage_requirement_text(item)
+        lines.append(f"{'':<{width}}  要求: {requirement}")
+        for reason in item.reasons:
+            lines.append(f"{'':<{width}}  - [{reason.code}] {reason.detail}")
+    if report.excluded_documents:
+        lines.append("")
+        lines.append(f"対象外の文書 ({len(report.excluded_documents)})")
+        for excluded in report.excluded_documents:
+            key = excluded.get("material_key") or "(記載なし)"
+            lines.append(f"  {excluded['path']}  material={key}  {excluded['reason']}")
+    if report.missing_properties:
+        lines.append("")
+        lines.append("要求に無い主要物性: " + ", ".join(report.missing_properties))
+    lines.append("")
+    lines.extend(f"note: {note}" for note in report.limitations)
+    return "\n".join(lines)
+
+
+def _summary_text(summary: dict[str, int]) -> str:
+    states = ["missing", "candidate", "acquired_unverified", "verified", "accepted"]
+    parts = [f"{state} {summary.get(state, 0)}" for state in states]
+    return f"要求 {summary.get('requirements', 0)} 件 / " + ", ".join(parts)
+
+
+def _coverage_requirement_text(item: CoverageItem) -> str:
+    temperature = item.temperature
+    kind = temperature.get("kind")
+    if kind == "point":
+        text = f"{temperature.get('value')} {temperature.get('unit')}"
+    elif kind == "range":
+        text = f"{temperature.get('low')}–{temperature.get('high')} {temperature.get('unit')}"
+    else:
+        text = "温度の指定なし"
+    parts = [text, "値種別 " + ", ".join(item.allowed_value_basis)]
+    if item.conditions:
+        parts.append("条件 " + ", ".join(f"{k}={v}" for k, v in sorted(item.conditions.items())))
+    return " / ".join(parts)
