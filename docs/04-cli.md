@@ -212,6 +212,28 @@ Run の一覧（新しい順）と、追記のみのイベントログ（`seq` �
 - 不足は調査結果であり失敗ではない（終了コード 0）。未知プロファイルは 2、プロファイルの
   内容が不正（未知の版・温度単位の誤りなど）は 3。
 
+### `matkit db [--material NAME] [--grade G] [--property KEY] [--temperature T --temperature-unit U] [--state all|verified|adopted] [--profile ID] [--json]`
+
+保存済みの観測を検索する（[08](08-source-registry.md)・[09](09-coverage.md)）。読み取りのみ。
+
+- `--state adopted` は用途（プロファイル）が要る。`--state verified` は機械検査がエラーなしで
+  原本照合の記録がある値。既定は `all`（条件・値種別・検査・照合・採否を隠さない）。
+- `--temperature` は K/°C/°F を厳密換算して比較し、温度が無い値は除外して件数に出す
+  （温度不明を「一致」とみなさない）。`--temperature-unit` の既定は K。
+- 材料はキーまたは名称の完全一致。曖昧な部分一致で別材料を混ぜない。
+- `counts` には走査・一致と除外理由（material / property / temperature / state / review_stale）を出す。
+
+### `matkit export --profile ID [--property KEY]... [--format markdown|json] [--out PATH] [--json]`
+
+要求・Coverage・採用値・根拠・不足理由を調査結果として出力する（[09](09-coverage.md) §4）。
+`--format json` は成果物（`kind=investigation_report`）、`--json` は CLI エンベロープで、
+両者は別物。
+
+- 値を出せるのは `license.redistribution` が `allowed` / `allowed-with-attribution` の観測だけ。
+  それ以外は値を出さず、参照・ライセンス・locator と `rights_unconfirmed` の除外理由を残す。
+- `shortfalls` には不足と未採用を残す（採用の記録が無い値を充足として出さない）。
+- Markdown と JSON は同じ内容。出力は調査成果物であり、公開・再配布の許可ではない。
+
 ### `matkit review verify|decide|list`
 
 原本照合と用途別採用を追記する（[09](09-coverage.md) §3）。**元の文書は変更しない**。
@@ -341,9 +363,10 @@ $ echo $?
 | `matkit sources search --property KEY [--material NAME] [--json]` | P1。Registry の対象範囲を検索。候補・収録未確認も明示。トップレベル `search QUERY` は既存カタログのまま |
 | `matkit extract DATASHEET.pdf --out DOC [--json]` | P0。許諾済み・テキスト層のあるローカル PDF の限定抽出。未対応の資料／表は理由を返す。自動取得しない |
 | `matkit coverage` | **v1 実装済み**（上記）。`--material` / `--grade` / `--document` による指定は未対応で、プロファイルが要求の入力 |
+| `matkit db` / `matkit export` | **実装済み**（上記）。`--material` / `--grade` で探し、`export --profile` で出典付き結果を出す |
 | `matkit compare DOC [DOC ...] [--json]` | P1。明示された文書の比較（シェルで展開した `properties/*.json` も可）。材料や条件を勝手に同一視・統合しない |
 | Review | P1。人による確認記録を非対話で取り込む。手書きの採否を検査して保存できるようにする。サブコマンド名と引数は未決定 |
-| `matkit export --material NAME [--document DOC]... [--format json\|markdown] [--out PATH]` | P1。出典付き調査レポート。許可された内容と不足理由を出す。`--json` を提供する場合は共通エンベロープで構造化結果、`--format json` は成果物 JSON と区別する |
+| `matkit export --profile ID [--format markdown\|json]` | **実装済み**（上記）。`--material` / `--document` による直接指定は未対応 |
 
 互換方針:
 

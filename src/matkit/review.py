@@ -286,7 +286,9 @@ def record_decision(
     if decision == "adopt":
         _require_text(purpose or "", "purpose")
         _require_text(rights_basis or "", "rights_basis")
-        verification = effective_verification(settings, record, fingerprint=fingerprint)
+        verification = resolve_verification(
+            record, list_verifications(settings), fingerprint=fingerprint
+        )
         if verification is None:
             raise DataError(
                 "原本照合が済んでいない観測は採用できない",
@@ -321,17 +323,15 @@ def record_decision(
 # --- 有効な記録の解決 ---
 
 
-def effective_verification(
-    settings: Settings,
+def resolve_verification(
     record: PropertyRecord,
+    verifications: list[SourceVerification],
     *,
     fingerprint: str | None = None,
-    verifications: list[SourceVerification] | None = None,
 ) -> SourceVerification | None:
-    """内容指紋が一致する最新の照合のうち、`matches` のもの。"""
+    """内容指紋が一致する最新の照合のうち、`matches` のもの（純粋関数）。"""
     expected = fingerprint or record_fingerprint(record)
-    items = verifications if verifications is not None else list_verifications(settings)
-    for item in reversed(items):
+    for item in reversed(verifications):
         if item.record_id != record.id:
             continue
         if item.record_fingerprint != expected:
@@ -340,14 +340,13 @@ def effective_verification(
     return None
 
 
-def effective_decision(
-    settings: Settings,
+def resolve_decision(
     record: PropertyRecord,
+    decisions: list[AdoptionDecision],
     *,
     profile_id: str,
     profile_revision: int,
     fingerprint: str | None = None,
-    decisions: list[AdoptionDecision] | None = None,
 ) -> tuple[AdoptionDecision | None, bool]:
     """有効な最新の採否と、無効化された記録があったかを返す。
 
@@ -355,9 +354,8 @@ def effective_decision(
     変わって失効した」ことを示す。
     """
     expected = fingerprint or record_fingerprint(record)
-    items = decisions if decisions is not None else list_decisions(settings)
     stale = False
-    for item in reversed(items):
+    for item in reversed(decisions):
         if item.record_id != record.id or item.profile_id != profile_id:
             continue
         if item.record_fingerprint != expected or item.profile_revision != profile_revision:

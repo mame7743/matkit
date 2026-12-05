@@ -19,6 +19,8 @@ matkit inspect copper.json --raw
 matkit qt                              # Qt デスクトップの調査画面
 matkit run start --profile copper-study # エージェント実行（Run。LLM 不要・既定はオフライン）
 matkit coverage --profile copper-study  # 要求に対して何が足りないか（読み取りのみ）
+matkit db --property thermal_conductivity --temperature 300        # 温度を含む観測の検索
+matkit export --profile copper-study --out report.md               # 出典・不足理由つき調査結果
 matkit review verify <record-id> --actor "..." --outcome matches   # 原本照合の記録
 matkit review decide <record-id> --profile copper-study --decision adopt \
     --purpose "CAE 熱伝導" --rights-basis "NIST public domain" --reason "..." --actor "..."
@@ -105,6 +107,9 @@ CLI では `--out copper.json` 等で材料文書を保存する。材料文書�
   充足に数えない。`matkit review verify` で原本照合、`matkit review decide` で用途別採用を
   追記すると `verified` / `accepted` に進む。記録は内容指紋とプロファイル版に結び付き、
   値や要求が変われば失効する（追記のみ・元の文書は変更しない）。
+- **観測 DB と出力（実装済み）**: `matkit db` が材料・規格/グレード・物性・温度・状態で観測を検索する
+  （温度は厳密換算し、温度不明の値は除外）。`matkit export` が要求・Coverage・採用値・根拠・
+  不足理由を JSON/Markdown で出し、再配布の権利を確認できない値は値を出さず参照だけを残す。
 - **エージェント実行（A0/A1・実装済み）**: `matkit run start --profile <id>` が Run を作り、
   内蔵の決定論的エージェントで「確認→抽出→評価→正規化→検査→報告案」まで進める。行動と観測は
   `runs/<id>/events.jsonl` に追記され、`run status --json` が状態を再計算する。

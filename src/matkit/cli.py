@@ -59,6 +59,7 @@ from matkit.errors import (
     UsageError,
 )
 from matkit.extract import extract
+from matkit.library import build_export, export_markdown, query_observations
 from matkit.models import (
     License,
     MaterialDocument,
@@ -1107,6 +1108,128 @@ def coverage_command(
                 typer.echo("")
             typer.echo(render_coverage(report))
     # 不足は調査結果であり、CLI の失敗ではない（docs/09）。
+    raise typer.Exit(EXIT_OK)
+
+
+@app.command("db")
+def db_command(
+    material: str | None = typer.Option(None, "--material", help="材料キーまたは名称（完全一致）"),
+    grade: str | None = typer.Option(None, "--grade", help="規格・グレード（完全一致）"),
+    property_: str | None = typer.Option(None, "--property", help="物性キー"),
+    temperature: str | None = typer.Option(None, "--temperature", help="温度（この温度を含む値）"),
+    temperature_unit: str = typer.Option("K", "--temperature-unit", help="温度の単位"),
+    state: str = typer.Option("all", "--state", help="all / verified / adopted"),
+    profile: str | None = typer.Option(None, "--profile", help="採用の用途（adopted では必須）"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """保存済みの観測を検索する（読み取りのみ。条件・値種別・根拠を隠さない）。"""
+    try:
+        settings = _settings(store)
+        result = query_observations(
+            settings,
+            material=material,
+            grade=grade,
+            property_key=property_,
+            temperature=temperature,
+            temperature_unit=temperature_unit,
+            state=state,  # type: ignore[arg-type]
+            profile_id=profile,
+        )
+    except MatkitError as exc:
+        _die("db", exc, json_out)
+    if json_out:
+        _print_json(_envelope("db", result.model_dump(mode="json")))
+        raise typer.Exit(EXIT_OK)
+    typer.echo(
+        f"{result.counts['matched']} / {result.counts['scanned']} 件"
+        f"（state={result.query['state']}"
+        + (f", profile={result.query['profile']}" if result.query["profile"] else "")
+        + "）"
+    )
+    for row in result.rows:
+        marks = []
+        if row.source_verified:
+            marks.append("照合")
+        if row.adoption:
+            marks.append(row.adoption)
+        if not row.checked:
+            marks.append("未検査")
+        elif row.errors:
+            marks.append(f"error{row.errors}")
+        if row.review_stale:
+            marks.append("失効")
+        value = (
+            " ".join(row.values_normalized) + f" {row.unit}"
+            if row.values_normalized
+            else row.value_raw
+        )
+        typer.echo(
+            f"  {row.property or '(unmapped)':<24} {value:<28} "
+            f"[{row.value_basis}] "
+            f"{row.temperature_k + ' K' if row.temperature_k else '温度未記載':<12} "
+            f"{', '.join(marks) or '-'}"
+        )
+        typer.echo(f"    {row.source_id} {row.url or ''} raw={row.raw_id} rec={row.record_id}")
+    if result.counts.get("excluded_temperature"):
+        typer.echo(
+            f"note: 温度が無い/一致しない値 {result.counts['excluded_temperature']} 件を除外"
+        )
+    typer.echo(f"note: {result.notes[0]}")
+    raise typer.Exit(EXIT_OK)
+
+
+@app.command("export")
+def export_command(
+    profile: str = typer.Option(..., "--profile", help="対象プロファイル"),
+    property_: list[str] = typer.Option(None, "--property", help="対象物性（複数可）"),
+    format_: str = typer.Option("markdown", "--format", help="markdown / json"),
+    out: str | None = typer.Option(None, "--out", help="出力先（省略時は標準出力）"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """要求・Coverage・採用値・根拠・不足理由を調査結果として出力する。"""
+    if format_ not in {"markdown", "json"}:
+        _die("export", UsageError(f"unknown format: {format_}"), json_out)
+    try:
+        settings = _settings(store)
+        payload = settings.store.get_profile(profile)
+        if payload is None:
+            raise DataError(f"profile not found: {profile}")
+        report = build_export(settings, payload, properties=list(property_ or []) or None)
+    except MatkitError as exc:
+        _die("export", exc, json_out)
+
+    if format_ == "json":
+        artifact = json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n"
+    else:
+        artifact = export_markdown(report) + "\n"
+    target = Path(out) if out else None
+    if target is not None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(artifact, encoding="utf-8")
+    if json_out:
+        _print_json(
+            _envelope(
+                "export",
+                {
+                    "format": format_,
+                    "path": str(target) if target else None,
+                    "coverage": [
+                        {"property": item["property"], "state": item["state"]}
+                        for item in report.coverage
+                    ],
+                    "observations": len(report.observations),
+                    "excluded": len(report.excluded),
+                    "shortfalls": len(report.shortfalls),
+                },
+            )
+        )
+        raise typer.Exit(EXIT_OK)
+    if target is None:
+        typer.echo(artifact, nl=False)
+    else:
+        typer.echo(f"wrote {target} ({len(report.observations)} 値, {len(report.excluded)} 除外)")
     raise typer.Exit(EXIT_OK)
 
 

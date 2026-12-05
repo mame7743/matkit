@@ -30,7 +30,8 @@ from matkit.review import (
     SourceVerification,
     list_decisions,
     list_verifications,
-    record_fingerprint,
+    resolve_decision,
+    resolve_verification,
 )
 from matkit.units import TemperatureError, format_kelvin, to_kelvin
 from matkit.workspace import DocumentEntry, Workspace, validation_message
@@ -501,7 +502,7 @@ def _temperature_axis(
     if kind == "none":
         return None, "not_required", None
 
-    record_low, record_high = _record_temperature_range(record)
+    record_low, record_high = record_temperature_range(record)
     if record_low is None:
         return (
             None,
@@ -546,7 +547,7 @@ def _temperature_axis(
     )
 
 
-def _record_temperature_range(record: PropertyRecord) -> tuple[Any, Any]:
+def record_temperature_range(record: PropertyRecord) -> tuple[Any, Any]:
     """値の温度（K）。導出値は `derivation.temperature_k` を優先する。"""
     if record.derivation is not None and record.derivation.temperature_k:
         try:
@@ -607,13 +608,7 @@ def _normalize_condition(text: str) -> str:
 def _verification_of(
     record: PropertyRecord, verifications: list[SourceVerification]
 ) -> SourceVerification | None:
-    """内容指紋が一致する最新の照合（`matches` のときだけ返す）。"""
-    fingerprint = record_fingerprint(record)
-    for item in reversed(verifications):
-        if item.record_id != record.id or item.record_fingerprint != fingerprint:
-            continue
-        return item if item.outcome == "matches" else None
-    return None
+    return resolve_verification(record, verifications)
 
 
 def _decision_of(
@@ -623,17 +618,9 @@ def _decision_of(
     profile_id: str,
     profile_revision: int,
 ) -> tuple[AdoptionDecision | None, bool]:
-    """このプロファイル・版に有効な最新の採否と、失効の有無。"""
-    fingerprint = record_fingerprint(record)
-    stale = False
-    for item in reversed(decisions):
-        if item.record_id != record.id or item.profile_id != profile_id:
-            continue
-        if item.record_fingerprint != fingerprint or item.profile_revision != profile_revision:
-            stale = True
-            continue
-        return item, stale
-    return None, stale
+    return resolve_decision(
+        record, decisions, profile_id=profile_id, profile_revision=profile_revision
+    )
 
 
 def _state_of(
@@ -880,4 +867,5 @@ __all__ = [
     "CoverageReason",
     "CoverageReport",
     "build_coverage",
+    "record_temperature_range",
 ]
