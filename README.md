@@ -19,6 +19,7 @@ matkit inspect copper.json --raw
 matkit qt                              # Qt デスクトップの調査画面
 matkit run start --profile copper-study # エージェント実行（Run。LLM 不要・既定はオフライン）
 matkit coverage --profile copper-study  # 要求に対して何が足りないか（読み取りのみ）
+matkit acquisitions                     # 取得イベント（いつ・どこから得たか）
 matkit db --property thermal_conductivity --temperature 300        # 温度を含む観測の検索
 matkit export --profile copper-study --out report.md               # 出典・不足理由つき調査結果
 matkit review verify <record-id> --actor "..." --outcome matches   # 原本照合の記録
@@ -110,6 +111,9 @@ CLI では `--out copper.json` 等で材料文書を保存する。材料文書�
 - **観測 DB と出力（実装済み）**: `matkit db` が材料・規格/グレード・物性・温度・状態で観測を検索する
   （温度は厳密換算し、温度不明の値は除外）。`matkit export` が要求・Coverage・採用値・根拠・
   不足理由を JSON/Markdown で出し、再配布の権利を確認できない値は値を出さず参照だけを残す。
+- **取得イベント（実装済み）**: 原本は内容アドレス（`raw_id`）で 1 つにまとまるため、取得の履歴は
+  `acquisitions/<raw_id>.jsonl` に別に追記する（`matkit acquisitions`）。同じバイト列を別の日・
+  別の URL から得ても、取得条件とライセンスは上書きしない。
 - **エージェント実行（A0/A1・実装済み）**: `matkit run start --profile <id>` が Run を作り、
   内蔵の決定論的エージェントで「確認→抽出→評価→正規化→検査→報告案」まで進める。行動と観測は
   `runs/<id>/events.jsonl` に追記され、`run status --json` が状態を再計算する。

@@ -212,6 +212,12 @@ Run の一覧（新しい順）と、追記のみのイベントログ（`seq` �
 - 不足は調査結果であり失敗ではない（終了コード 0）。未知プロファイルは 2、プロファイルの
   内容が不正（未知の版・温度単位の誤りなど）は 3。
 
+### `matkit acquisitions [RAW_ID] [--json]`
+
+取得イベントを表示する。`fetch`（ネットワーク）と `extract`（ローカルファイル）の保存時に
+1 件ずつ追記する。同じバイト列を別の日・別の URL から取得しても `raw_id` は同じだが、
+`acquisition_id` は別になる。版・URL・ライセンス・robots の判断は取得時点の値を残す。
+
 ### `matkit db [--material NAME] [--grade G] [--property KEY] [--temperature T --temperature-unit U] [--state all|verified|adopted] [--profile ID] [--json]`
 
 保存済みの観測を検索する（[08](08-source-registry.md)・[09](09-coverage.md)）。読み取りのみ。

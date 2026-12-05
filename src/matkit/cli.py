@@ -16,6 +16,7 @@ from typing import Any, NoReturn
 import typer
 
 from matkit import __version__
+from matkit.acquisitions import list_acquisitions, record_acquisition
 from matkit.agent import list_runs, load_run, recompute_status
 from matkit.agent.batch import (
     build_plan,
@@ -422,6 +423,7 @@ def fetch_command(
             ext = ext_for_path(Path(fetched.url))
         record = _raw_from_document(fetched, sha256=sha256_bytes(fetched.data))
         record, created = settings.store.save_raw(fetched.data, record, ext=ext)
+        record_acquisition(settings, record, access_method="network")
         if json_out:
             _print_json(
                 _envelope(
@@ -577,6 +579,7 @@ def _resolve_extract_target(
         )
     record = _raw_from_document(fetched, sha256=sha256_bytes(fetched.data))
     record, _ = store.save_raw(fetched.data, record, ext=ext_for_path(path))
+    record_acquisition(settings, record, access_method="local_file")
     return record, fetched.data
 
 
@@ -1108,6 +1111,45 @@ def coverage_command(
                 typer.echo("")
             typer.echo(render_coverage(report))
     # 不足は調査結果であり、CLI の失敗ではない（docs/09）。
+    raise typer.Exit(EXIT_OK)
+
+
+@app.command("acquisitions")
+def acquisitions_command(
+    raw_id: str | None = typer.Argument(None, help="原本 ID（省略時は全件）"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """取得イベントを表示する（同じ原本をいつ・どこから得たか）。"""
+    try:
+        settings = _settings(store)
+        items = list_acquisitions(settings, raw_id=raw_id)
+    except MatkitError as exc:
+        _die("acquisitions", exc, json_out)
+    if json_out:
+        _print_json(
+            _envelope(
+                "acquisitions",
+                {"acquisitions": [item.model_dump(mode="json") for item in items]},
+            )
+        )
+        raise typer.Exit(EXIT_OK)
+    if not items:
+        typer.echo("取得の記録は無い（fetch か extract で原本を保存すると記録される）")
+        raise typer.Exit(EXIT_OK)
+    for item in items:
+        typer.echo(
+            f"{item.retrieved_at.isoformat()}  {item.raw_id}  {item.source_id:<10} "
+            f"{item.access_method:<10} {item.url or item.record or '-'}"
+        )
+        if item.robots_allowed is None:
+            robots = "unknown"
+        else:
+            robots = "allowed" if item.robots_allowed else "disallowed"
+        typer.echo(
+            f"  license={item.license.id} robots={robots} acquisitions={item.acquisition_id}"
+        )
+    typer.echo("note: 内容の識別（raw_id）と取得の識別（acquisition_id）は別")
     raise typer.Exit(EXIT_OK)
 
 

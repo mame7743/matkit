@@ -25,6 +25,8 @@ matkit schema --kind raw      > schemas/raw.schema.json
 │   └── copper-nist.json                  材料文書（`--out` の出力先の例。GUI も一覧する）
 ├── studies/
 │   └── copper-study/profile.json         調査プロファイル（要求条件・草案版 0.1.0-draft）
+├── acquisitions/
+│   └── raw-b26395e10c545cf4.jsonl        取得イベント（いつ・どこから・どの利用条件で得たか）
 ├── reviews/
 │   ├── verifications.jsonl               原本照合の記録（追記のみ・内容指紋つき）
 │   └── decisions.jsonl                   用途別の採否（追記のみ・指紋とプロファイル版つき）
@@ -34,7 +36,10 @@ matkit schema --kind raw      > schemas/raw.schema.json
 ```
 
 - 原本は **sha256 の先頭 16 桁**で名前を決める（`raw_id = "raw-" + sha256[:16]`）。
-  同じ内容・拡張子ならバイト列を再利用し、raw_id は同じ。現行のメタデータは取得ごとに上書きされる（取得履歴ではない）。
+  同じ内容・拡張子ならバイト列を再利用し、raw_id は同じ。
+- **内容の識別（`raw_id`）と取得の識別（`acquisition_id`）は別。** `RawRecord`（`raw/*.meta.json`）は
+  内容に付くメタデータで、再取得では上書きされ得る。取得の履歴は `acquisitions/<raw_id>.jsonl`
+  に 1 行ずつ追記し、同時刻・同条件の重複だけを除く。`matkit acquisitions [RAW_ID]` で読める。
 - 読み出し時に sha256 を再計算して照合する。改変されていれば `DataError`。
 - `Store` の書き込みは一時ファイル + `os.replace`。CLI の `--out` / `--in-place` の文書保存は別経路。JSON はキー順固定・末尾改行あり。
 

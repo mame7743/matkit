@@ -323,6 +323,11 @@ class Store:
 
     # --- バッチ ---
     @property
+    def acquisitions_dir(self) -> Path:
+        """取得イベントの記録（原本ごとの JSONL。内容アドレスとは別の履歴）。"""
+        return self.root / "acquisitions"
+
+    @property
     def reviews_dir(self) -> Path:
         """原本照合・用途別採用の記録（追記のみの JSONL）。"""
         return self.root / "reviews"

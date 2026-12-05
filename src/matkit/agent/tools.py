@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from matkit.acquisitions import record_acquisition
 from matkit.agent.models import NetworkPolicy, ToolCategory
 from matkit.config import Settings, source_definitions
 from matkit.documents import (
@@ -156,6 +157,7 @@ def _tool_extract(ctx: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]
             license=License(id=str(arguments.get("license") or "unknown")),
         )
         record, _ = ctx.store.save_raw(data, record, ext=ext_for_path(source_path))
+        record_acquisition(ctx.settings, record, access_method="local_file")
 
     if material:
         from matkit.config import resolve_material
@@ -415,6 +417,7 @@ def _tool_fetch(ctx: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
         notes=list(fetched.notes),
     )
     saved, created = ctx.store.save_raw(fetched.data, record, ext=ext)
+    record_acquisition(ctx.settings, saved, access_method="network")
     return {"raw_id": saved.raw_id, "created": created, "url": saved.url}
 
 
