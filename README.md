@@ -18,6 +18,7 @@ matkit check copper.json --in-place
 matkit inspect copper.json --raw
 matkit qt                              # Qt デスクトップの調査画面
 matkit run start --profile copper-study # エージェント実行（Run。LLM 不要・既定はオフライン）
+matkit batch plan                       # 要件とストアの差分を出し、必要な操作を決める
 ```
 
 ## 必要環境
@@ -83,12 +84,16 @@ CLI では `--out copper.json` 等で材料文書を保存する。材料文書�
 | [docs/11-ui-refactor-plan.md](docs/11-ui-refactor-plan.md) | 現行 UI の画面分析とリファクタリング計画（U0–U5） |
 | [docs/12-agent-first-design.md](docs/12-agent-first-design.md) | AI エージェント中心の設計（Run・ツール・承認ゲート・Run UI・段階計画 A0–A4） |
 | [docs/13-ai-assets-design.md](docs/13-ai-assets-design.md) | AI 資産管理（データソースの実行ポリシー・プロンプト・スキル・出力）の設計（B0–B4。索引は持たず、RAG は範囲外） |
+| [docs/14-batch-plan.md](docs/14-batch-plan.md) | 差分駆動バッチ（`matkit batch`）の設計。要件差分→必要操作の選択→Run×N→ダイジェスト |
 | [schemas/](schemas/) | JSON Schema（材料文書・原本メタデータ） |
 | [skills/matkit-material-research/](skills/matkit-material-research/SKILL.md) | AI エージェント向けの操作手順 |
 
 ## 現状と次の開発
 
 - **実装済み**: 銅の Wikipedia／NIST 取得、ローカル HTML/CSV 抽出、NIST 相関式の評価、正規化・検査・出典表示。Agent Skill から操作できる。`check` は人による原本照合や採用を意味しない。
+- **差分バッチ（B-0/B-1・実装済み）**: `matkit batch plan` が要件（プロファイル）とストアの
+  差分を出し、`matkit batch run` がローカルで埋められる操作だけを実行する。夜間クロールや
+  変更検知は持たない（物性値は時間で変わらないため）。
 - **エージェント実行（A0/A1・実装済み）**: `matkit run start --profile <id>` が Run を作り、
   内蔵の決定論的エージェントで「確認→抽出→評価→正規化→検査→報告案」まで進める。行動と観測は
   `runs/<id>/events.jsonl` に追記され、`run status --json` が状態を再計算する。

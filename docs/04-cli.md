@@ -200,6 +200,22 @@ Run の状態・ステップ・アクションを表示する。`--json` は `da
 
 Run の一覧（新しい順）と、追記のみのイベントログ（`seq` は 1 から連番）。
 
+### `matkit batch plan|run|list|status|digest`
+
+差分駆動バッチ（[14](14-batch-plan.md)）。**plan** は Target（プロファイル）とストアの差分を
+出すだけで、取得も書き込みもしない。**run** は差分のうちローカルで埋められる操作だけを
+Run として実行する。
+
+| コマンド | 説明 |
+| --- | --- |
+| `batch plan [--profile ID] [--property KEY] [--network deny\|adopted-only] [--json]` | 差分と操作の一覧（実行しない） |
+| `batch run […] [--budget-fetches N] [--report-approval auto\|human] [--stop-on-error] [--json]` | 差分を実行し、`batches/<id>/` に記録 |
+| `batch list` / `batch status ID` / `batch digest ID` | 保存済みバッチの確認 |
+
+差分の種類: `missing_value`（値が無い）/ `basis_mismatch`（必要な値種別が無い）/
+`unevaluated`（未評価の相関式）/ `unnormalized` / `unchecked` / `no_source`（出典が無い）。
+`condition_unknown`（条件不明）は Coverage（A2）まで判定しない。
+
 ### `matkit catalog [--json/--text]`
 
 同梱カタログ（材料 → 取得先 URL）をそのまま出力する。

@@ -321,6 +321,14 @@ class Store:
     def events_path(self, run_id: str) -> Path:
         return self.run_dir(run_id) / "events.jsonl"
 
+    # --- バッチ ---
+    @property
+    def batches_dir(self) -> Path:
+        return self.root / "batches"
+
+    def batch_dir(self, batch_id: str) -> Path:
+        return self.batches_dir / slugify(batch_id)
+
     # --- 調査プロファイル ---
     @property
     def studies_dir(self) -> Path:

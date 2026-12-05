@@ -17,6 +17,14 @@ import typer
 
 from matkit import __version__
 from matkit.agent import list_runs, load_run, recompute_status
+from matkit.agent.batch import (
+    build_plan,
+    digest_markdown,
+    execute_plan,
+    list_batches,
+    load_batch,
+    save_batch,
+)
 from matkit.agent.run import RunEngine
 from matkit.agent.scripted import run as run_scripted
 from matkit.config import (
@@ -1040,6 +1048,171 @@ def _run_exit_code(run) -> int:
         "budget_exhausted": EXIT_SOURCE,
     }
     return mapping.get(code, 3)
+
+
+batch_app = typer.Typer(add_completion=False, help="差分駆動バッチ（docs/14）")
+app.add_typer(batch_app, name="batch")
+
+
+@batch_app.command("plan")
+def batch_plan(
+    profile: list[str] = typer.Option(None, "--profile", help="対象プロファイル（複数可）"),
+    property_: list[str] = typer.Option(None, "--property", help="対象物性（複数可）"),
+    network: str = typer.Option("deny", "--network", help="deny / adopted-only"),
+    budget_fetches: int = typer.Option(0, "--budget-fetches", help="取得の上限（バッチ全体）"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """差分だけを出す（取得も書き込みもしない）。"""
+    try:
+        settings = _settings(store)
+        plan = build_plan(
+            settings,
+            profile_ids=list(profile or []) or None,
+            properties=list(property_ or []) or None,
+            network=network,
+            budget_fetches=budget_fetches,
+        )
+    except MatkitError as exc:
+        _die("batch plan", exc, json_out)
+    except ValueError as exc:
+        _die("batch plan", DataError(str(exc)), json_out)
+
+    if json_out:
+        _print_json(
+            _envelope(
+                "batch plan",
+                {"plan": plan.model_dump(mode="json"), "summary": plan.summary()},
+            )
+        )
+    else:
+        typer.echo(digest_markdown(plan))
+    raise typer.Exit(EXIT_OK)
+
+
+@batch_app.command("run")
+def batch_run(
+    profile: list[str] = typer.Option(None, "--profile", help="対象プロファイル（複数可）"),
+    property_: list[str] = typer.Option(None, "--property", help="対象物性（複数可）"),
+    network: str = typer.Option("deny", "--network", help="deny / adopted-only"),
+    budget_fetches: int = typer.Option(0, "--budget-fetches", help="取得の上限（バッチ全体）"),
+    report_approval: str = typer.Option(
+        "auto", "--report-approval", help="auto / human（朝の確認待ち）"
+    ),
+    stop_on_error: bool = typer.Option(False, "--stop-on-error", help="失敗したら中断する"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """差分を実行する（ローカル優先。取得は方針と予算の範囲だけ）。"""
+    try:
+        settings = _settings(store)
+        plan = build_plan(
+            settings,
+            profile_ids=list(profile or []) or None,
+            properties=list(property_ or []) or None,
+            network=network,
+            budget_fetches=budget_fetches,
+        )
+        result = execute_plan(
+            settings,
+            plan,
+            report_approval=report_approval,
+            stop_on_error=stop_on_error,
+        )
+        path = save_batch(settings, plan, result)
+    except MatkitError as exc:
+        _die("batch run", exc, json_out)
+    except ValueError as exc:
+        _die("batch run", DataError(str(exc)), json_out)
+
+    if json_out:
+        _print_json(_envelope("batch run", {"batch": result.summary(), "path": str(path)}))
+    else:
+        typer.echo(digest_markdown(plan, result))
+        typer.echo(f"batch      : {path}")
+    raise typer.Exit(EXIT_OK if result.status == "succeeded" else EXIT_INVALID)
+
+
+@batch_app.command("list")
+def batch_list(json_out: bool = JSON_OPTION, store: str | None = STORE_OPTION) -> None:
+    """保存済みのバッチを新しい順に表示する。"""
+    try:
+        settings = _settings(store)
+        batches = list_batches(settings)
+    except MatkitError as exc:
+        _die("batch list", exc, json_out)
+    if json_out:
+        _print_json(
+            _envelope(
+                "batch list",
+                {
+                    "batches": [
+                        {
+                            "batch_id": item.get("batch_id"),
+                            "status": (item.get("summary") or {}).get("status"),
+                            "targets": (item.get("summary") or {}).get("targets"),
+                        }
+                        for item in batches
+                    ]
+                },
+            )
+        )
+    else:
+        for item in batches:
+            summary = item.get("summary") or {}
+            typer.echo(
+                f"{item.get('batch_id')}  {summary.get('status') or '—':<10}"
+                f"  targets: {summary.get('targets') or 0}"
+            )
+        if not batches:
+            typer.echo("バッチはまだ無い（matkit batch run）")
+    raise typer.Exit(EXIT_OK)
+
+
+@batch_app.command("status")
+def batch_status(
+    batch_id: str = typer.Argument(..., help="バッチ ID"),
+    json_out: bool = JSON_OPTION,
+    store: str | None = STORE_OPTION,
+) -> None:
+    """バッチの内容と結果を表示する。"""
+    try:
+        settings = _settings(store)
+        payload = load_batch(settings, batch_id)
+    except (MatkitError, FileNotFoundError):
+        _die("batch status", DataError(f"batch not found: {batch_id}"), json_out)
+        return
+    if json_out:
+        _print_json(_envelope("batch status", payload))
+    else:
+        typer.echo(digest_markdown_of(payload))
+    raise typer.Exit(EXIT_OK)
+
+
+@batch_app.command("digest")
+def batch_digest(
+    batch_id: str = typer.Argument(..., help="バッチ ID"),
+    store: str | None = STORE_OPTION,
+) -> None:
+    """ダイジェスト（Markdown）を標準出力へ。"""
+    try:
+        settings = _settings(store)
+        path = settings.store.batch_dir(batch_id) / "digest.md"
+        if not path.exists():
+            raise FileNotFoundError(batch_id)
+        typer.echo(path.read_text(encoding="utf-8"))
+    except (MatkitError, FileNotFoundError):
+        typer.echo(f"matkit: batch not found: {batch_id}", err=True)
+        raise typer.Exit(EXIT_DATA) from None
+    raise typer.Exit(EXIT_OK)
+
+
+def digest_markdown_of(payload: dict[str, Any]) -> str:
+    from matkit.agent.batch import BatchPlan, BatchResult
+
+    plan = BatchPlan.model_validate(payload["plan"])
+    result = BatchResult.model_validate(payload["result"]) if payload.get("result") else None
+    return digest_markdown(plan, result)
 
 
 @app.command("schema")
